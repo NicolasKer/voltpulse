@@ -412,6 +412,9 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
             <strong className="accent-emerald-txt">
               {formatEur(detourEst.totalEffectiveEur)}
             </strong>
+            {detourEst.effectivePricePerKwh !== null && (
+              <> · soit {formatPriceKwh(detourEst.effectivePricePerKwh, true)}</>
+            )}
           </p>
         )}
         {sim.deltaVsHomeEur !== null && (

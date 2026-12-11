@@ -702,31 +702,6 @@ a:focus-visible {
   margin-bottom: 0.5rem;
 }
 
-.power-pills-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.35rem;
-}
-
-.power-pill {
-  padding: 0.38rem 0.3rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-align: center;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.power-pill.active {
-  background: var(--accent-emerald);
-  color: #03150e;
-  border-color: var(--accent-emerald);
-}
-
 .secondary-filters-row {
   display: flex;
   flex-wrap: nowrap;
@@ -751,6 +726,12 @@ a:focus-visible {
   font-weight: 600;
   background: var(--bg-card) !important;
   border-radius: 9px !important;
+}
+
+.compact-select.power-select.active {
+  border-color: var(--accent-emerald) !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  color: #34d399 !important;
 }
 
 .filter-toggle-chip {
@@ -2695,10 +2676,6 @@ dialog::backdrop {
 
   .price-hero-val {
     font-size: 1.12rem;
-  }
-
-  .power-pills-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .override-inputs-row,

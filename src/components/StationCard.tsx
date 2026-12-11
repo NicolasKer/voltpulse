@@ -14,7 +14,7 @@ import {
   findAvailableSubscriptionsForStation,
 } from '../data/networkTariffs';
 import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
-import { ChargingStation, PowerMode, SortBy, VehicleProfile } from '../types/charging';
+import { ChargingStation, PowerMode, VehicleProfile } from '../types/charging';
 import {
   computeSubscriptionBreakeven,
   estimateChargeSession,
@@ -34,7 +34,6 @@ interface StationCardProps {
   isFavorite: boolean;
   isCheapest: boolean;
   isLoadingAvailability?: boolean;
-  sortBy?: SortBy;
   powerMode?: PowerMode;
   onSelect: (station: ChargingStation) => void;
   onToggleFavorite: (station: ChargingStation) => void;
@@ -46,7 +45,6 @@ export const StationCard: React.FC<StationCardProps> = ({
   isFavorite,
   isCheapest,
   isLoadingAvailability = false,
-  sortBy = 'price',
   powerMode = 'all',
   onSelect,
   onToggleFavorite,
@@ -57,8 +55,7 @@ export const StationCard: React.FC<StationCardProps> = ({
     station.maxPowerKw,
     vehicle
   );
-  const detourEst =
-    sortBy === 'total_cost' ? estimateTotalCostWithDetour(station, vehicle) : null;
+  const detourEst = estimateTotalCostWithDetour(station, vehicle);
 
   const availablePlans = findAvailableSubscriptionsForStation(
     station.brand,
@@ -317,7 +314,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           className="station-sim-trigger"
           onClick={() => onSelect(station)}
         >
-          {detourEst && detourEst.totalEffectiveEur !== null ? (
+          {detourEst.totalEffectiveEur !== null && detourEst.detourRoundTripKm > 0 ? (
             <>
               <span className="sim-main-txt">
                 Détour {formatFrenchNumber(detourEst.detourRoundTripKm, 1, 1)}&nbsp;km A/R :{' '}

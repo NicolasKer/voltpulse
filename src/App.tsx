@@ -1598,35 +1598,36 @@ export const App: React.FC = () => {
 
             {/* Power & Price Filters */}
             <section className="filters-panel" aria-label="Filtres de puissance et tarifs">
-              <div className="power-pills-row">
-                {(
-                  [
-                    { id: 'ccs50', label: 'Rapide ≥ 24 kW' },
-                    { id: 'ccs150', label: 'Ultra ≥ 150 kW' },
-                    { id: 'ac', label: 'Type 2 AC' },
-                    { id: 'all', label: 'Toutes' },
-                  ] as { id: PowerMode; label: string }[]
-                ).map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    className={`power-pill${filters.powerMode === mode.id ? ' active' : ''}`}
-                    aria-pressed={filters.powerMode === mode.id}
-                    onClick={() => updateFilters({ ...filters, powerMode: mode.id })}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
-
               <div className="secondary-filters-row">
+                <select
+                  aria-label="Type de recharge"
+                  className={`compact-select power-select${
+                    filters.powerMode !== 'all' ? ' active' : ''
+                  }`}
+                  value={filters.powerMode}
+                  onChange={(e) =>
+                    updateFilters((prev) => ({
+                      ...prev,
+                      powerMode: e.target.value as PowerMode,
+                    }))
+                  }
+                >
+                  <option value="ccs50">⚡ Rapide ≥ 24 kW</option>
+                  <option value="ccs150">⚡ Ultra ≥ 150 kW</option>
+                  <option value="ac">🔌 Type 2 AC</option>
+                  <option value="all">Toutes puissances</option>
+                </select>
+
                 {searchMode === 'around' && (
                   <select
                     aria-label="Rayon de recherche"
                     className="compact-select"
                     value={filters.radiusKm}
                     onChange={(e) =>
-                      updateFilters({ ...filters, radiusKm: Number(e.target.value) })
+                      updateFilters((prev) => ({
+                        ...prev,
+                        radiusKm: Number(e.target.value),
+                      }))
                     }
                   >
                     <option value={5}>Rayon 5 km</option>
@@ -1641,7 +1642,10 @@ export const App: React.FC = () => {
                   className="compact-select"
                   value={filters.sortBy}
                   onChange={(e) =>
-                    updateFilters({ ...filters, sortBy: e.target.value as SortBy })
+                    updateFilters((prev) => ({
+                      ...prev,
+                      sortBy: e.target.value as SortBy,
+                    }))
                   }
                 >
                   <option value="total_cost">Tri : Prix + distance</option>
@@ -1658,10 +1662,10 @@ export const App: React.FC = () => {
                   className={`filter-toggle-chip${filters.maxPricePerKwh === 0.4 ? ' active' : ''}`}
                   aria-pressed={filters.maxPricePerKwh === 0.4}
                   onClick={() =>
-                    updateFilters({
-                      ...filters,
-                      maxPricePerKwh: filters.maxPricePerKwh === 0.4 ? null : 0.4,
-                    })
+                    updateFilters((prev) => ({
+                      ...prev,
+                      maxPricePerKwh: prev.maxPricePerKwh === 0.4 ? null : 0.4,
+                    }))
                   }
                 >
                   ≤ 0,40 €
@@ -1671,7 +1675,9 @@ export const App: React.FC = () => {
                   type="button"
                   className={`filter-toggle-chip${filters.cbOnly ? ' active' : ''}`}
                   aria-pressed={filters.cbOnly}
-                  onClick={() => updateFilters({ ...filters, cbOnly: !filters.cbOnly })}
+                  onClick={() =>
+                    updateFilters((prev) => ({ ...prev, cbOnly: !prev.cbOnly }))
+                  }
                 >
                   CB
                 </button>
@@ -1681,10 +1687,10 @@ export const App: React.FC = () => {
                   className={`filter-toggle-chip${filters.knownPriceOnly ? ' active' : ''}`}
                   aria-pressed={filters.knownPriceOnly}
                   onClick={() =>
-                    updateFilters({
-                      ...filters,
-                      knownPriceOnly: !filters.knownPriceOnly,
-                    })
+                    updateFilters((prev) => ({
+                      ...prev,
+                      knownPriceOnly: !prev.knownPriceOnly,
+                    }))
                   }
                 >
                   Prix connu
@@ -1896,7 +1902,6 @@ export const App: React.FC = () => {
                           isFavorite={favoriteIds.has(station.id)}
                           isCheapest={isCheapest}
                           isLoadingAvailability={isLoadingAvailability}
-                          sortBy={filters.sortBy}
                           powerMode={filters.powerMode}
                           onSelect={(st) => setSelectedStationId(st.id)}
                           onToggleFavorite={handleToggleFavorite}
