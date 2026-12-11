@@ -129,6 +129,11 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
 
   const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lon}`;
   const wazeUrl = `https://waze.com/ul?ll=${station.lat},${station.lon}&navigate=yes`;
+  const isStaleAvailability = Boolean(
+    station.availability &&
+      station.availability.knownCount === 0 &&
+      station.availability.staleCount > 0
+  );
 
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,7 +161,11 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       })} km${station.roadDurationMin !== undefined ? ` (${station.roadDurationMin} min)` : ''}`}
     >
       {/* Hero Price Box */}
-      <div className={`detail-price-hero tier-${resolvedPrice.tier}`}>
+      <div
+        className={`detail-price-hero tier-${resolvedPrice.tier}${
+          isStaleAvailability ? ' is-avail-stale' : ''
+        }`}
+      >
         <div>
           <span className="detail-price-eyebrow">{resolvedPrice.sourceLabel}</span>
           <div className="detail-price-big">

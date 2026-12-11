@@ -89,15 +89,29 @@ export const StationCard: React.FC<StationCardProps> = ({
       : null;
 
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lon}`;
+  const isStaleAvailability = Boolean(
+    availability && availability.knownCount === 0 && availability.staleCount > 0
+  );
 
   return (
     <article
       className={`station-card tier-${resolvedPrice.tier}${
         isCheapest ? ' is-cheapest-card' : ''
-      }`}
+      }${isStaleAvailability ? ' is-avail-stale' : ''}`}
     >
       <div className="station-card-main" onClick={() => onSelect(station)}>
-        <div className={`price-hero-badge tier-${resolvedPrice.tier}`}>
+        <div
+          className={`price-hero-badge tier-${resolvedPrice.tier}${
+            isStaleAvailability ? ' is-avail-stale' : ''
+          }`}
+        >
+          {isStaleAvailability && (
+            <span
+              className="price-stale-dot"
+              title="État temps réel indisponible"
+              aria-hidden="true"
+            />
+          )}
           <div className="price-hero-val">
             {resolvedPrice.pricePerKwh === null
               ? '? €'

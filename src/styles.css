@@ -558,6 +558,10 @@ a:focus-visible {
   border: 1px solid rgba(148, 163, 184, 0.35);
 }
 
+.avail-pill.avail-stale .avail-pill-dot {
+  background: #f59e0b;
+}
+
 .avail-pill.avail-loading {
   background: rgba(148, 163, 184, 0.12);
   color: var(--text-secondary);
@@ -980,6 +984,18 @@ a:focus-visible {
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.4), 0 6px 16px rgba(0, 0, 0, 0.65);
 }
 
+.vp-pin.avail-stale {
+  background: #475569;
+  color: #e2e8f0;
+  border-color: #94a3b8;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.vp-pin.avail-stale .vp-pin-avail-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.75);
+}
+
 .vp-pin.is-selected {
   transform: translate(-50%, -50%) scale(1.14);
   box-shadow: 0 0 0 3px #f8fafc, 0 8px 20px rgba(0, 0, 0, 0.75);
@@ -1012,6 +1028,11 @@ a:focus-visible {
   box-shadow: 0 6px 24px rgba(16, 185, 129, 0.12);
 }
 
+.station-card.is-avail-stale {
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow: none;
+}
+
 .station-card-main {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
@@ -1029,6 +1050,7 @@ a:focus-visible {
 }
 
 .price-hero-badge {
+  position: relative;
   border-radius: 13px;
   padding: 0.55rem 0.4rem;
   display: flex;
@@ -1068,6 +1090,23 @@ a:focus-visible {
   background: rgba(100, 116, 139, 0.14);
   border-color: rgba(148, 163, 184, 0.3);
   color: #cbd5e1;
+}
+
+.price-hero-badge.is-avail-stale {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(148, 163, 184, 0.38);
+  color: #cbd5e1;
+}
+
+.price-stale-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.75);
 }
 
 .price-hero-val {
@@ -2060,6 +2099,11 @@ dialog::backdrop {
 .detail-price-hero.tier-unknown {
   background: rgba(100, 116, 139, 0.16);
   border-color: rgba(148, 163, 184, 0.35);
+}
+
+.detail-price-hero.is-avail-stale {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(148, 163, 184, 0.38);
 }
 
 .detail-price-eyebrow {

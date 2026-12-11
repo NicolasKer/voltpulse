@@ -306,7 +306,8 @@ export const StationMap: React.FC<StationMapProps> = ({
       const kwText =
         !showCompact && station.maxPowerKw > 0 ? `${Math.round(station.maxPowerKw)}kW` : '';
       const avail = station.availability;
-      const availStatus = avail?.status || 'unknown';
+      const isStale = Boolean(avail && avail.knownCount === 0 && avail.staleCount > 0);
+      const availStatus = isStale ? 'stale' : avail?.status || 'unknown';
       const availText =
         avail && avail.knownCount > 0
           ? avail.status === 'available'
@@ -314,6 +315,8 @@ export const StationMap: React.FC<StationMapProps> = ({
             : avail.status === 'occupied'
             ? 'Complet'
             : 'Hors service'
+          : isStale
+          ? 'État temps réel indisponible'
           : '';
 
       const html = `
