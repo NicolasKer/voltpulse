@@ -27,9 +27,12 @@ import {
   fixMojibake,
   formatHoraires,
   formatReadableStationName,
+  isPostalGeoPlausible,
   isRawTechnicalName,
   isTestStationRecord,
   normalizeAddressKey,
+  normalizeFrenchPostalCode,
+  stripRoamingOperatorSuffix,
   toFrenchTitleCase,
 } from '../utils/textFormat';
 
@@ -66,7 +69,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v6_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v7_';
 
 interface CacheEntry {
   timestamp: number;
@@ -103,8 +106,8 @@ export function normalizeStationBrand(
   name: string,
   pdcIds: string[]
 ): string {
-  const cleanBrand = fixMojibake(rawBrand).trim();
-  const cleanOp = fixMojibake(operator).trim();
+  const cleanBrand = stripRoamingOperatorSuffix(fixMojibake(rawBrand));
+  const cleanOp = stripRoamingOperatorSuffix(fixMojibake(operator));
   const cleanName = fixMojibake(name).trim();
 
   if (
@@ -125,6 +128,18 @@ export function normalizeStationBrand(
   if (/^electra$/i.test(cleanOp) || /^electra\b/i.test(cleanBrand)) {
     return 'ELECTRA';
   }
+  if (/ionity/i.test(cleanBrand) || /ionity/i.test(cleanOp)) {
+    return 'IONITY';
+  }
+  if (/carrefour/i.test(cleanBrand) || /carrefour/i.test(cleanName)) {
+    return 'Carrefour Énergies';
+  }
+  if (/^tesla/i.test(cleanOp) || /tesla\s+supercharger/i.test(cleanBrand)) {
+    return 'Tesla';
+  }
+  if (/power\s*dot/i.test(cleanBrand) || /power\s*dot/i.test(cleanOp)) {
+    return 'Powerdot';
+  }
   if (cleanBrand && !/^\d+$/.test(cleanBrand) && !isRawTechnicalName(cleanBrand)) {
     return cleanBrand;
   }
@@ -135,8 +150,18 @@ export function normalizeStationBrand(
 }
 
 export function isRestrictedPrivateAccess(
-  station: Pick<ChargingStation, 'conditionAcces' | 'paymentCb' | 'paymentActe'>
+  station: Pick<ChargingStation, 'conditionAcces' | 'paymentCb' | 'paymentActe'> & {
+    name?: string;
+  }
 ): boolean {
+  const combined = `${station.conditionAcces || ''} ${station.name || ''}`;
+  if (
+    /collaborateur|salari[ée]|employ[ée]|r[eé]serv[eé]\s+au\s+personnel|flotte\s+interne|usage\s+interne/i.test(
+      combined
+    )
+  ) {
+    return true;
+  }
   const access = station.conditionAcces || '';
   if (!/r[eé]serv[eé]|priv[eé]/i.test(access)) return false;
   // QualiCharge national IRVE tags many open pay-as-you-go hubs (Electra, IONITY, Shell)
@@ -204,6 +229,17 @@ export function aggregateIrveRecords(
     const recDistanceKm = haversineKm(centerLat, centerLon, lat, lon);
     if (recDistanceKm > radiusKm) continue;
 
+    // Reject records whose postal code/address belongs to another department (> 180 km away, e.g. 82370 at Mionnay)
+    if (
+      !isPostalGeoPlausible(
+        `${rec.consolidated_code_postal || ''} ${rec.adresse_station || ''}`,
+        lat,
+        lon
+      )
+    ) {
+      continue;
+    }
+
     const explicitId =
       rec.id_station_itinerance?.trim() || rec.id_station_local?.trim() || '';
     const city = extractCity(rec);
@@ -234,12 +270,16 @@ export function aggregateIrveRecords(
         brandKey &&
         brandKey !== 'reseau independant' &&
         c.brandKey === brandKey &&
-        distBetween <= 0.12
+        distBetween <= 0.22
       ) {
         matched = c;
         break;
       }
-      if (addrKey.length >= 6 && c.addrKey === addrKey && distBetween <= 0.1) {
+      if (addrKey.length >= 6 && c.addrKey === addrKey && distBetween <= 0.22) {
+        matched = c;
+        break;
+      }
+      if (distBetween <= 0.035 && (c.brandKey === brandKey || c.addrKey === addrKey)) {
         matched = c;
         break;
       }
@@ -293,16 +333,25 @@ export function aggregateIrveRecords(
       candidateBrands[0] ||
       'Réseau indépendant';
 
-    const rawOps = rows.map((r) => fixMojibake(r.nom_operateur || '').trim()).filter(Boolean);
+    const rawOps = rows
+      .map((r) => stripRoamingOperatorSuffix(fixMojibake(r.nom_operateur || '')).trim())
+      .filter(Boolean);
     const operator = rawOps.find((op) => !isRawTechnicalName(op)) || rawOps[0] || brand;
 
     const city = rows.map((r) => extractCity(r)).find((c) => c.length > 0) || '';
+    const postalCode =
+      rows.map((r) => normalizeFrenchPostalCode(r.consolidated_code_postal)).find((p) => p.length === 5) ||
+      '';
     const cleanedAddresses = rows
       .map((r) => cleanStationAddress(r.adresse_station, city))
       .filter((a) => a.length > 0);
-    const address =
-      cleanedAddresses.sort((a, b) => b.length - a.length)[0] ||
-      (city ? city : '');
+    let address = cleanedAddresses.sort((a, b) => b.length - a.length)[0] || '';
+    if (!address && (postalCode || city)) {
+      address = [postalCode, city].filter(Boolean).join(' ');
+    } else if (address && city && !address.toLowerCase().includes(city.toLowerCase())) {
+      const citySuffix = [postalCode, city].filter(Boolean).join(' ');
+      address = `${address}, ${citySuffix}`;
+    }
 
     const formattedNames = rows
       .map((r) => (r.nom_station || '').trim())

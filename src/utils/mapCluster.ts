@@ -41,7 +41,10 @@ export function clusterStationsByGrid(
   selectedStationId: string | null = null,
   cellPx = 58
 ): MapRenderItem[] {
-  if (zoom >= 13 || stations.length <= 24) {
+  const shouldCluster =
+    (zoom < 13 && stations.length > 24) ||
+    (zoom <= 14 && stations.length > 40);
+  if (!shouldCluster) {
     return stations.map((station) => ({ type: 'station', station }));
   }
 

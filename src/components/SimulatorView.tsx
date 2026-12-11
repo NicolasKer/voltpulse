@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BatteryCharging, Car, Coins, Gauge, Plus, Sparkles, Ticket, TrendingDown, X } from 'lucide-react';
 import { EV_PRESETS, EvPreset, SUBSCRIPTION_PLANS } from '../data/networkTariffs';
 import { ChargingStation, VehicleProfile } from '../types/charging';
@@ -40,7 +40,14 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   onToggleSubscription,
 }) => {
   const [customTariff, setCustomTariff] = useState<string>('0.45');
+  const [homeTariffInput, setHomeTariffInput] = useState<string>(() =>
+    round2(vehicle.homeTariffPerKwh).toFixed(2)
+  );
   const [isAddingVehicle, setIsAddingVehicle] = useState<boolean>(false);
+
+  useEffect(() => {
+    setHomeTariffInput(round2(vehicle.homeTariffPerKwh).toFixed(2));
+  }, [vehicle.homeTariffPerKwh]);
   const [newVehName, setNewVehName] = useState<string>('');
   const [newVehBattery, setNewVehBattery] = useState<string>('60');
   const [newVehMaxDc, setNewVehMaxDc] = useState<string>('130');
@@ -543,19 +550,30 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               </label>
               <input
                 id="veh-home"
-                type="number"
-                min={0}
-                max={1}
-                step={0.01}
-                value={round2(vehicle.homeTariffPerKwh)}
-                onChange={(e) =>
-                  onUpdateVehicle({
-                    ...vehicle,
-                    homeTariffPerKwh: round2(
-                      Math.max(0, Number.parseFloat(e.target.value.replace(',', '.')) || 0.2)
-                    ),
-                  })
-                }
+                type="text"
+                inputMode="decimal"
+                placeholder="0.20"
+                value={homeTariffInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setHomeTariffInput(raw);
+                  const parsed = Number.parseFloat(raw.replace(',', '.'));
+                  if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 2) {
+                    onUpdateVehicle({
+                      ...vehicle,
+                      homeTariffPerKwh: round2(parsed),
+                    });
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseFloat(homeTariffInput.replace(',', '.'));
+                  const clean =
+                    Number.isFinite(parsed) && parsed >= 0 && parsed <= 2
+                      ? round2(parsed)
+                      : round2(vehicle.homeTariffPerKwh);
+                  setHomeTariffInput(clean.toFixed(2));
+                  onUpdateVehicle({ ...vehicle, homeTariffPerKwh: clean });
+                }}
               />
             </div>
           </div>

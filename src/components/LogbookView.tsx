@@ -17,7 +17,7 @@ import {
   VehicleProfile,
 } from '../types/charging';
 import { formatPriceKwh, getPriceTier } from '../utils/tariffParser';
-import { formatCount, formatEur, round2 } from '../utils/textFormat';
+import { formatCount, formatEur, formatFrenchNumber, round2 } from '../utils/textFormat';
 
 interface LogbookViewProps {
   logs: ChargeLogEntry[];
@@ -185,7 +185,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
               </div>
               <div className="pr-footer-row">
                 <span className="pr-date-tag">
-                  Base {vehicle.consumptionKwhPer100} kWh/100
+                  Base {formatFrenchNumber(vehicle.consumptionKwhPer100)}&nbsp;kWh/100
                 </span>
               </div>
             </div>
@@ -423,7 +423,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                         style={{ padding: '0.35rem 0.6rem' }}
                         onClick={() => {
                           setEditingPriceId(isEditing ? null : ov.stationId);
-                          setEditingPriceVal(String(ov.pricePerKwh));
+                          setEditingPriceVal(round2(ov.pricePerKwh).toFixed(2));
                         }}
                       >
                         Modifier
@@ -452,11 +452,8 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                       }}
                     >
                       <input
-                        type="number"
+                        type="text"
                         inputMode="decimal"
-                        step="0.01"
-                        min="0"
-                        max="3"
                         value={editingPriceVal}
                         onChange={(e) => setEditingPriceVal(e.target.value)}
                         aria-label="Nouveau tarif €/kWh"

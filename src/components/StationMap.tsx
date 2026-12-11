@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Search } from 'lucide-react';
+import { Crosshair, Hand, Lock, Search } from 'lucide-react';
 import { ChargingStation, DrivingRoute, GeoLocation } from '../types/charging';
 import { formatPriceKwh } from '../utils/tariffParser';
 import { clusterStationsByGrid } from '../utils/mapCluster';
@@ -58,6 +58,16 @@ export const StationMap: React.FC<StationMapProps> = ({
   const routeRef = useRef(route);
   routeRef.current = route;
   const prevRecenterTickRef = useRef<number>(recenterTick);
+  const lastFitSigRef = useRef<string>('');
+  const [isTouchViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      window.innerWidth <= 768
+    );
+  });
+  const [touchUnlocked, setTouchUnlocked] = useState<boolean>(false);
+  const isMapDragLocked = !isFullHeight && isTouchViewport && !touchUnlocked;
 
   const queriedCenterRef = useRef<{ lat: number; lon: number }>({
     lat: center.lat,
@@ -237,6 +247,40 @@ export const StationMap: React.FC<StationMapProps> = ({
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map) return;
+    if (isMapDragLocked) {
+      map.dragging.disable();
+      map.touchZoom.disable();
+    } else {
+      map.dragging.enable();
+      map.touchZoom.enable();
+    }
+  }, [isMapDragLocked]);
+
+  // Fit visible stations in viewport when center/filters/stations refresh automatically
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || routeRef.current || stations.length === 0) return;
+
+    const sig = `${center.lat.toFixed(4)}_${center.lon.toFixed(4)}_${radiusKm}_${recenterTick}_${stations.length}`;
+    if (sig === lastFitSigRef.current) return;
+    lastFitSigRef.current = sig;
+
+    if (movedCenter) return;
+    const sample = stations.slice(0, 60);
+    const bounds = L.latLngBounds([
+      [center.lat, center.lon],
+      ...sample.map((s) => [s.lat, s.lon] as [number, number]),
+    ]);
+    map.fitBounds(bounds, {
+      padding: [36, 36],
+      maxZoom: targetZoomForRadius(radiusKm),
+      animate: false,
+    });
+  }, [stations, center.lat, center.lon, radiusKm, recenterTick, movedCenter]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (map) {
       const id = window.setTimeout(() => map.invalidateSize(), 60);
       return () => window.clearTimeout(id);
@@ -386,6 +430,27 @@ export const StationMap: React.FC<StationMapProps> = ({
         >
           <Search size={14} aria-hidden="true" />
           <span>Rechercher ici</span>
+        </button>
+      )}
+
+      {!isFullHeight && isTouchViewport && (
+        <button
+          type="button"
+          className={`map-lock-btn${touchUnlocked ? ' unlocked' : ''}`}
+          onClick={() => setTouchUnlocked((u) => !u)}
+          aria-pressed={touchUnlocked}
+        >
+          {touchUnlocked ? (
+            <>
+              <Lock size={13} aria-hidden="true" />
+              <span>Verrouiller carte</span>
+            </>
+          ) : (
+            <>
+              <Hand size={13} aria-hidden="true" />
+              <span>Déplacer la carte</span>
+            </>
+          )}
         </button>
       )}
 

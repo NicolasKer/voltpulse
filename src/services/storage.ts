@@ -16,7 +16,7 @@ const KEYS = {
   favorites: 'voltpulse_v1_favorites',
   logs: 'voltpulse_v1_logs',
   location: 'voltpulse_v1_location',
-  filters: 'voltpulse_v1_filters',
+  filters: 'voltpulse_v2_filters',
   subscriptions: 'voltpulse_v1_subscriptions',
 };
 

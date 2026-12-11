@@ -394,6 +394,12 @@ a:focus-visible {
   background: var(--bg-card);
 }
 
+.search-field-wrap input[type='search']::-webkit-search-cancel-button,
+.search-field-wrap input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .search-icon {
   position: absolute;
   left: 0.72rem;
@@ -907,6 +913,30 @@ a:focus-visible {
   cursor: pointer;
 }
 
+.map-lock-btn {
+  position: absolute;
+  bottom: 0.65rem;
+  left: 0.65rem;
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: 99px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(17, 24, 39, 0.92);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  cursor: pointer;
+}
+
+.map-lock-btn.unlocked {
+  border-color: var(--accent-cyan);
+  color: #67e8f9;
+}
+
 /* Leaflet dark styling overrides */
 .leaflet-container {
   background: #0b1120;
@@ -1051,15 +1081,17 @@ a:focus-visible {
 }
 
 .station-card.is-avail-hs {
+  background: rgba(15, 23, 42, 0.48);
   border-color: rgba(244, 63, 94, 0.3);
   box-shadow: none;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
 .station-card.is-avail-full {
+  background: rgba(15, 23, 42, 0.56);
   border-color: rgba(245, 158, 11, 0.28);
   box-shadow: none;
-  opacity: 0.85;
+  opacity: 0.8;
 }
 
 .station-card-main {
@@ -1865,6 +1897,11 @@ a:focus-visible {
   margin-bottom: 0.55rem;
 }
 
+.history-session-header > div:first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
 .history-date {
   display: inline-flex;
   align-items: center;
@@ -1876,6 +1913,7 @@ a:focus-visible {
 .history-session-header h3 {
   margin: 0.15rem 0 0;
   font-size: 1.04rem;
+  overflow-wrap: anywhere;
 }
 
 .history-header-actions {

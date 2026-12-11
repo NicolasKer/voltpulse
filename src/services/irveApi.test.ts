@@ -167,10 +167,64 @@ describe('deduplication, test filtering, and strict radius', () => {
 
     const stations = aggregateIrveRecords(records, 48.1173, -1.6778, 5);
     expect(stations).toHaveLength(1);
-    expect(stations[0].brand).toBe('Carrefour Energies');
+    expect(stations[0].brand).toBe('Carrefour Énergies');
     expect(stations[0].pointCount).toBe(2);
     expect(stations[0].pdcIds).toEqual(['FRALL0011', 'FRCAR0011']);
     expect(stations[0].maxPowerKw).toBe(150);
     expect(stations[0].tiers).toHaveLength(2);
+  });
+
+  it('merges Rennes Alma 154m duplicates, filters Montbartier 82370 at Mionnay, and flags employee parkings', () => {
+    const records: RawIrveRecord[] = [
+      // Mionnay IONITY Chatanay + mis-geolocated IONITY Montbartier (82370)
+      {
+        id_station_itinerance: 'FRIONE404000',
+        id_pdc_itinerance: 'FRIONE404001',
+        nom_station: 'IONITY Mionnay Chatanay',
+        nom_enseigne: 'IONITY GMBH',
+        nom_operateur: 'IONITY',
+        adresse_station: 'Aire de Mionnay, A46, 01390 Mionnay',
+        consolidated_latitude: 45.8899,
+        consolidated_longitude: 4.89404,
+        puissance_nominale: 350,
+      },
+      {
+        id_station_itinerance: 'FRIOYP13530963',
+        id_pdc_itinerance: 'FRIOYP135309631',
+        nom_station: 'IONITY GmbH IONITY Mionnay Chatanay',
+        nom_enseigne: 'IONITY GmbH IONITY Mionnay Chatanay',
+        nom_operateur: 'IONITY',
+        adresse_station: 'Aire De Mionnay, A46, 01390 Mionnay',
+        consolidated_latitude: 45.8899,
+        consolidated_longitude: 4.89404,
+        puissance_nominale: 350,
+      },
+      {
+        id_station_itinerance: 'FRIONE421500',
+        id_pdc_itinerance: 'FRIONE421501',
+        nom_station: 'IONITY Montbartier',
+        nom_enseigne: 'IONITY GMBH',
+        nom_operateur: 'IONITY',
+        adresse_station: 'Montbartier Station Avia - 260 Route Nationale 20 - 82370 Labastide-Saint-Pierre',
+        consolidated_latitude: 45.88437,
+        consolidated_longitude: 4.89452,
+        puissance_nominale: 350,
+      },
+    ];
+
+    const mionnayStations = aggregateIrveRecords(records, 45.895, 4.929, 5);
+    expect(mionnayStations).toHaveLength(1);
+    expect(mionnayStations[0].brand).toBe('IONITY');
+    expect(mionnayStations[0].pointCount).toBe(2);
+
+    // Employee-only IKEA parking even if paymentCb is true
+    expect(
+      isRestrictedPrivateAccess({
+        conditionAcces: 'Accès libre',
+        paymentCb: true,
+        paymentActe: false,
+        name: 'IKEA Rennes Parking Collaborateurs',
+      })
+    ).toBe(true);
   });
 });

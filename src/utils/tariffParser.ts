@@ -389,9 +389,11 @@ export function estimateChargeSession(
       ? Math.round((energyKwh / vehicle.consumptionKwhPer100) * 100)
       : 0;
 
-  const homeCostEur = Math.round(energyKwh * vehicle.homeTariffPerKwh * 100) / 100;
+  const roundedHome = Math.round(vehicle.homeTariffPerKwh * 100) / 100;
+  const roundedUnit = pricePerKwh !== null ? Math.round(pricePerKwh * 100) / 100 : null;
+  const homeCostEur = Math.round(energyKwh * roundedHome * 100) / 100;
   const estimatedCostEur =
-    pricePerKwh !== null ? Math.round(energyKwh * pricePerKwh * 100) / 100 : null;
+    roundedUnit !== null ? Math.round(energyKwh * roundedUnit * 100) / 100 : null;
   const deltaVsHomeEur =
     estimatedCostEur !== null ? Math.round((estimatedCostEur - homeCostEur) * 100) / 100 : null;
 

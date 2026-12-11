@@ -75,7 +75,7 @@ import {
   saveSearchFilters,
   saveVehicleProfile,
 } from './services/storage';
-import { EvPreset } from './data/networkTariffs';
+import { DEFAULT_VEHICLE_PROFILE, EvPreset } from './data/networkTariffs';
 import {
   estimateTotalCostWithDetour,
   formatPriceKwh,
@@ -141,13 +141,19 @@ export const App: React.FC = () => {
   const [routeError, setRouteError] = useState<string | null>(null);
 
   // Search / Geocoding / Live GPS state
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const selectedQueryRef = useRef<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() =>
+    location.source === 'search' || location.source === 'city' ? location.label : ''
+  );
+  const selectedQueryRef = useRef<string>(
+    location.source === 'search' || location.source === 'city' ? location.label : ''
+  );
+  const searchSeqRef = useRef<number>(0);
   const [suggestions, setSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingPlace, setIsSearchingPlace] = useState<boolean>(false);
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
+  const [isLoadingRoad, setIsLoadingRoad] = useState<boolean>(false);
   const [userGpsPos, setUserGpsPos] = useState<{
     lat: number;
     lon: number;
@@ -184,6 +190,7 @@ export const App: React.FC = () => {
   // Modals & Selection
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [settingsOpenAbout, setSettingsOpenAbout] = useState<boolean>(false);
   const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [logModalPrefill, setLogModalPrefill] = useState<ChargeLogPrefill | null>(null);
   const [isLogModalOpen, setIsLogModalOpen] = useState<boolean>(false);
@@ -402,15 +409,22 @@ export const App: React.FC = () => {
     }
 
     const controller = new AbortController();
+    const mySeq = searchSeqRef.current;
     setIsSearchingPlace(true);
     const timer = window.setTimeout(async () => {
       try {
         const places = await searchFrenchPlaces(q, controller.signal);
-        setSuggestions(places);
+        if (searchSeqRef.current === mySeq) {
+          setSuggestions(places);
+        }
       } catch {
-        setSuggestions([]);
+        if (searchSeqRef.current === mySeq) {
+          setSuggestions([]);
+        }
       } finally {
-        setIsSearchingPlace(false);
+        if (searchSeqRef.current === mySeq) {
+          setIsSearchingPlace(false);
+        }
       }
     }, 260);
 
@@ -458,11 +472,20 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteCustomVehicle = (id: string) => {
+    const deleted = customVehicles.find((v) => v.id === id);
     setCustomVehicles((prev) => {
       const next = prev.filter((v) => v.id !== id);
       saveCustomVehicles(next);
       return next;
     });
+    if (deleted && vehicle.name === deleted.name) {
+      updateVehicle({
+        ...DEFAULT_VEHICLE_PROFILE,
+        startSoc: vehicle.startSoc,
+        targetSoc: vehicle.targetSoc,
+        homeTariffPerKwh: vehicle.homeTariffPerKwh,
+      });
+    }
     showToast('Véhicule supprimé');
   };
 
@@ -523,6 +546,9 @@ export const App: React.FC = () => {
       const route = await fetchDrivingRoute(location, dest);
       setActiveRoute(route);
       setSearchMode('route');
+      if (filters.sortBy !== 'route_order') {
+        updateFilters({ ...filters, sortBy: 'route_order' });
+      }
       showToast(`🛣️ Trajet tracé : ${formatFrenchNumber(route.distanceKm, 1, 1)}\u00A0km (~${formatDuration(route.durationMin)})`);
     } catch (err) {
       setRouteError(
@@ -548,9 +574,11 @@ export const App: React.FC = () => {
   const handleApplyPlace = useCallback(
     (place: GeocodedPlace) => {
       const label = place.city || place.label;
+      searchSeqRef.current += 1;
       hasManualLocationRef.current = true;
       isExploringMapRef.current = false;
       selectedQueryRef.current = label;
+      setIsSearchingPlace(false);
       setSearchQuery(label);
       setSuggestions([]);
       setLocation({
@@ -880,6 +908,7 @@ export const App: React.FC = () => {
     );
 
     const run = async () => {
+      setIsLoadingRoad(true);
       try {
         const fetched = await fetchDrivingDistancesToStations(
           distanceOrigin,
@@ -890,6 +919,8 @@ export const App: React.FC = () => {
         setRoadDistanceState({ originKey, entries: fetched });
       } catch {
         // Fallback silently to Haversine straight-line distanceKm
+      } finally {
+        if (active) setIsLoadingRoad(false);
       }
     };
 
@@ -937,7 +968,8 @@ export const App: React.FC = () => {
     const filtered = stationsEnriched.filter((st) => {
       if (
         !isRouteActive &&
-        haversineKm(location.lat, location.lon, st.lat, st.lon) > filters.radiusKm
+        (haversineKm(location.lat, location.lon, st.lat, st.lon) > filters.radiusKm ||
+          (st.roadDistanceKm !== undefined && st.roadDistanceKm > filters.radiusKm))
       ) {
         return false;
       }
@@ -1251,7 +1283,10 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-ghost-btn"
-            onClick={() => setIsSettingsOpen(true)}
+            onClick={() => {
+              setSettingsOpenAbout(false);
+              setIsSettingsOpen(true);
+            }}
             aria-label="Paramètres et sources"
             title="Paramètres"
           >
@@ -1606,40 +1641,48 @@ export const App: React.FC = () => {
 
             {/* Summary & View Mode Switcher */}
             <div className="results-toolbar">
-              <div className="results-summary">
-                <strong>
-                  {formatCount(visibleStations.length, 'station', 'stations')}
-                </strong>
-                {sectorStats.totalPoints > 0 && (
+              <div className="results-summary" aria-live="polite">
+                {isLoading || (searchMode === 'around' && isLoadingRoad) ? (
                   <span className="summary-avg-muted">
-                    ({sectorStats.totalPoints}&nbsp;PDC)
+                    Chargement des bornes et distances…
                   </span>
-                )}
-                {sectorStats.cheapest !== null && (
-                  <span className="summary-price-highlight">
-                    · dès <strong>{formatPriceKwh(sectorStats.cheapest, true)}</strong>
-                  </span>
-                )}
-                {sectorStats.knownAvailCount > 0 ? (
-                  <span className="summary-avail-highlight">
-                    · <strong>{sectorStats.availableStationsCount}&nbsp;dispo</strong>
-                  </span>
-                ) : isLoadingAvailability && visibleStations.length > 0 ? (
-                  <span className="summary-avg-muted">· Dispo…</span>
-                ) : null}
-                {sectorStats.average !== null && (
-                  <span className="summary-avg-muted">
-                    · moy. {formatPriceKwh(sectorStats.average)} ({sectorStats.pricedCount}&nbsp;tarifées)
-                  </span>
-                )}
-                {lastSyncAt && (
-                  <span className="summary-avg-muted">
-                    · MÀJ{' '}
-                    {lastSyncAt.toLocaleTimeString('fr-FR', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
+                ) : (
+                  <>
+                    <strong>
+                      {formatCount(visibleStations.length, 'station', 'stations')}
+                    </strong>
+                    {sectorStats.totalPoints > 0 && (
+                      <span className="summary-avg-muted">
+                        ({sectorStats.totalPoints}&nbsp;PDC)
+                      </span>
+                    )}
+                    {sectorStats.cheapest !== null && (
+                      <span className="summary-price-highlight">
+                        · dès <strong>{formatPriceKwh(sectorStats.cheapest, true)}</strong>
+                      </span>
+                    )}
+                    {sectorStats.knownAvailCount > 0 ? (
+                      <span className="summary-avail-highlight">
+                        · <strong>{sectorStats.availableStationsCount}&nbsp;dispo</strong>
+                      </span>
+                    ) : isLoadingAvailability && visibleStations.length > 0 ? (
+                      <span className="summary-avg-muted">· Dispo…</span>
+                    ) : null}
+                    {sectorStats.average !== null && (
+                      <span className="summary-avg-muted">
+                        · moy. {formatPriceKwh(sectorStats.average)} ({sectorStats.pricedCount}&nbsp;tarifées)
+                      </span>
+                    )}
+                    {lastSyncAt && (
+                      <span className="summary-avg-muted">
+                        · MÀJ{' '}
+                        {lastSyncAt.toLocaleTimeString('fr-FR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -1892,9 +1935,12 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="footer-about-btn"
-            onClick={() => setIsSettingsOpen(true)}
+            onClick={() => {
+              setSettingsOpenAbout(true);
+              setIsSettingsOpen(true);
+            }}
           >
-            À propos &amp; contact
+            À propos &amp; mentions légales
           </button>
         </footer>
       </main>
@@ -1968,7 +2014,11 @@ export const App: React.FC = () => {
 
       <SettingsModal
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        defaultOpenAbout={settingsOpenAbout}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          setSettingsOpenAbout(false);
+        }}
         filters={filters}
         vehicle={vehicle}
         activeSubscriptions={activeSubscriptions}

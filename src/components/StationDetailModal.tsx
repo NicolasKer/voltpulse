@@ -97,10 +97,10 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   useEffect(() => {
     if (!station) return;
     if (existingOverride) {
-      setPriceInput(String(existingOverride.pricePerKwh));
+      setPriceInput(round2(existingOverride.pricePerKwh).toFixed(2));
       setNoteInput(existingOverride.note || '');
     } else if (station.resolvedPrice.pricePerKwh !== null) {
-      setPriceInput(String(station.resolvedPrice.pricePerKwh));
+      setPriceInput(round2(station.resolvedPrice.pricePerKwh).toFixed(2));
       setNoteInput('');
     } else {
       setPriceInput('');
@@ -121,6 +121,10 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   const hourlyInfo =
     resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1
       ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
+      : null;
+  const dailyCheapestSlot =
+    resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1
+      ? [...resolvedPrice.timeSlots].sort((a, b) => a.pricePerKwh - b.pricePerKwh)[0]
       : null;
   const sim = estimateChargeSession(
     resolvedPrice.pricePerKwh,
@@ -235,6 +239,15 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                 {formatPriceKwh(hourlyInfo.nextCheaperSlot.pricePerKwh, true)}
               </strong>{' '}
               à partir de {hourlyInfo.nextCheaperSlot.startLabel}
+              {dailyCheapestSlot &&
+                dailyCheapestSlot.pricePerKwh < hourlyInfo.nextCheaperSlot.pricePerKwh - 0.004 && (
+                  <>
+                    {' '}
+                    (min.{' '}
+                    <strong>{formatPriceKwh(dailyCheapestSlot.pricePerKwh, true)}</strong> dès{' '}
+                    {dailyCheapestSlot.startLabel})
+                  </>
+                )}
             </p>
           )}
         </section>
@@ -306,25 +319,27 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
           )}
         </div>
 
-        {station.availability && station.availability.knownCount > 0 && (
-          <div className="detail-avail-meta">
-            <span>
-              {station.availability.availableCount} libre · {station.availability.occupiedCount} occupée ·{' '}
-              {station.availability.outOfServiceCount} HS
-              {station.availability.staleCount > 0
-                ? ` · ${station.availability.staleCount} non fiable${
-                    station.availability.staleCount > 1 ? 's' : ''
-                  }`
-                : ''}
-            </span>
-            <span className="detail-avail-timestamps">
+        {station.availability && station.availability.knownCount > 0 && (() => {
+          const av = station.availability;
+          const unaccountedCount = Math.max(
+            0,
+            av.totalCount - av.availableCount - av.occupiedCount - av.outOfServiceCount - av.staleCount
+          );
+          return (
+            <div className="detail-avail-meta">
               <span>
-                MÀJ opérateur :{' '}
-                {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}
+                {av.availableCount} libre · {av.occupiedCount} occupée · {av.outOfServiceCount} HS
+                {av.staleCount > 0 ? ` · ${av.staleCount} non fiable${av.staleCount > 1 ? 's' : ''}` : ''}
+                {unaccountedCount > 0 ? ` · ${unaccountedCount} inconnu${unaccountedCount > 1 ? 's' : ''}` : ''}
               </span>
-            </span>
-          </div>
-        )}
+              <span className="detail-avail-timestamps">
+                <span>
+                  MÀJ opérateur : {formatRelativeTimestamp(av.latestTimestamp, nowMs)}
+                </span>
+              </span>
+            </div>
+          );
+        })()}
 
         {station.availability &&
           station.availability.knownCount === 0 &&
@@ -580,11 +595,8 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
             <label htmlFor="override-price-input">Prix relevé (€/kWh)</label>
             <input
               id="override-price-input"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
-              max="3"
               placeholder="ex. 0.39"
               value={priceInput}
               onChange={(e) => setPriceInput(e.target.value)}

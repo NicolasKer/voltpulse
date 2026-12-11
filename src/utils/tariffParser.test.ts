@@ -131,6 +131,10 @@ describe('estimateChargeSession', () => {
     expect(est.deltaVsHomeEur).toBe(5.4);
     expect(est.estimatedMinutes).toBeGreaterThan(15);
     expect(est.estimatedRangeKm).toBeGreaterThan(200);
+
+    // Consistency with displayed 2-decimal rounded €/kWh: 0.336 displays as 0,34 € -> 36 * 0.34 = 12.24 €
+    const roundedEst = estimateChargeSession(0.336, 150, DEFAULT_VEHICLE_PROFILE);
+    expect(roundedEst.estimatedCostEur).toBe(12.24);
   });
 });
 

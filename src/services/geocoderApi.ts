@@ -48,7 +48,7 @@ export async function searchFrenchPlaces(
   const data = (await res.json()) as { features?: GeoPfFeature[] };
   if (!Array.isArray(data.features)) return [];
 
-  return data.features
+  const raw = data.features
     .filter(
       (f) =>
         Array.isArray(f.geometry?.coordinates) &&
@@ -67,6 +67,14 @@ export async function searchFrenchPlaces(
         lon,
       };
     });
+
+  const seen = new Set<string>();
+  return raw.filter((item) => {
+    const key = `${item.label.toLowerCase()}|${item.postcode}|${item.context.toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export async function reverseGeocodeFrenchPlace(

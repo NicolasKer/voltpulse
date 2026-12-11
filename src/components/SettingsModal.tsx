@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Info, QrCode, Smartphone, Ticket, Trash2, Upload } from 'lucide-react';
 import { SUBSCRIPTION_PLANS } from '../data/networkTariffs';
 import { PowerMode, SearchFilters, VehicleProfile } from '../types/charging';
@@ -8,6 +8,7 @@ import { ModalDialog } from './ModalDialog';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  defaultOpenAbout?: boolean;
   onClose: () => void;
   filters: SearchFilters;
   vehicle: VehicleProfile;
@@ -25,6 +26,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  defaultOpenAbout = false,
   onClose,
   filters,
   vehicle,
@@ -40,7 +42,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onResetAll,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [homeTariffInput, setHomeTariffInput] = useState<string>(() =>
+    round2(vehicle.homeTariffPerKwh).toFixed(2)
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setHomeTariffInput(round2(vehicle.homeTariffPerKwh).toFixed(2));
+  }, [vehicle.homeTariffPerKwh]);
 
   return (
     <ModalDialog
@@ -135,20 +144,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <label htmlFor="pref-home-tariff">Tarif domicile (€/kWh)</label>
             <input
               id="pref-home-tariff"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
-              max="1"
-              value={round2(vehicle.homeTariffPerKwh)}
-              onChange={(e) =>
-                onUpdateVehicle({
-                  ...vehicle,
-                  homeTariffPerKwh: round2(
-                    Math.max(0, Number.parseFloat(e.target.value.replace(',', '.')) || 0.2)
-                  ),
-                })
-              }
+              placeholder="0.20"
+              value={homeTariffInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setHomeTariffInput(raw);
+                const parsed = Number.parseFloat(raw.replace(',', '.'));
+                if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 2) {
+                  onUpdateVehicle({
+                    ...vehicle,
+                    homeTariffPerKwh: round2(parsed),
+                  });
+                }
+              }}
+              onBlur={() => {
+                const parsed = Number.parseFloat(homeTariffInput.replace(',', '.'));
+                const clean =
+                  Number.isFinite(parsed) && parsed >= 0 && parsed <= 2
+                    ? round2(parsed)
+                    : round2(vehicle.homeTariffPerKwh);
+                setHomeTariffInput(clean.toFixed(2));
+                onUpdateVehicle({ ...vehicle, homeTariffPerKwh: clean });
+              }}
             />
           </div>
         </div>
@@ -231,14 +250,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
       </details>
 
-      <details className="irve-raw-details" style={{ marginTop: '0.65rem' }}>
+      <details
+        className="irve-raw-details"
+        style={{ marginTop: '0.65rem' }}
+        open={defaultOpenAbout}
+        key={defaultOpenAbout ? 'about-open' : 'about-closed'}
+      >
         <summary>
-          <ExternalLink size={14} aria-hidden="true" /> Sources de données, mentions &amp; contact
+          <ExternalLink size={14} aria-hidden="true" /> À propos, mentions légales &amp; sources
         </summary>
         <div className="irve-raw-body">
           <p>
-            <strong>VoltPulse</strong> est un projet indépendant et gratuit dédié à la lisibilité
-            des tarifs au kWh de la recharge publique en France.
+            <strong>VoltPulse</strong> est un projet indépendant, gratuit et open-source dédié à la
+            lisibilité des tarifs au kWh de la recharge publique en France.
           </p>
           <ul className="sources-links-list">
             <li>
@@ -286,19 +310,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </a>
             </li>
           </ul>
-          <p className="tier-meta" style={{ marginTop: '0.45rem' }}>
-            Les prix et disponibilités sont fournis à titre indicatif d’après les flux ouverts :
-            vérifiez toujours le tarif affiché sur la borne ou l’application opérateur avant de
-            brancher. Vos relevés et favoris restent stockés uniquement dans votre navigateur.
+          <p className="tier-meta" style={{ marginTop: '0.5rem' }}>
+            <strong>Mentions légales :</strong> Éditeur : VoltPulse (projet personnel open-source
+            sans but commercial, dépôt{' '}
+            <a
+              href="https://github.com/NicolasKer/voltpulse"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              github.com/NicolasKer/voltpulse
+            </a>
+            ). Hébergeur : GitHub Pages — GitHub, Inc., 88 Colin P Kelly Jr St, San Francisco, CA
+            94107, États-Unis.
           </p>
-          <p style={{ marginTop: '0.4rem' }}>
+          <p className="tier-meta" style={{ marginTop: '0.4rem' }}>
+            <strong>Données &amp; confidentialité :</strong> Aucune donnée personnelle n’est collectée
+            ni transmise à un serveur tiers ; vos favoris, véhicules et carnet restent stockés
+            uniquement localement dans votre navigateur. Les prix et disponibilités sont fournis à
+            titre indicatif d’après les flux ouverts : vérifiez toujours le tarif affiché sur la
+            borne avant de brancher.
+          </p>
+          <p style={{ marginTop: '0.45rem' }}>
             <a
               href="https://github.com/NicolasKer/voltpulse/issues"
               target="_blank"
               rel="noopener noreferrer"
               className="open-sheet-link"
             >
-              <ExternalLink size={13} aria-hidden="true" /> Signaler une erreur ou proposer une amélioration (GitHub)
+              <ExternalLink size={13} aria-hidden="true" /> Contact &amp; signalement de bug (GitHub Issues)
             </a>
           </p>
         </div>

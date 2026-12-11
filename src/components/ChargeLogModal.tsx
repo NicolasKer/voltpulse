@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { ChargeLogEntry, VehicleProfile } from '../types/charging';
 import { estimateChargeSession } from '../utils/tariffParser';
+import { round2 } from '../utils/textFormat';
 import { ModalDialog } from './ModalDialog';
 
 export interface ChargeLogPrefill {
@@ -59,16 +60,16 @@ export const ChargeLogModal: React.FC<ChargeLogModalProps> = ({
     const defaultKwh = est.energyKwh > 0 ? est.energyKwh : 30;
     const defaultPrice =
       prefill?.pricePerKwh !== null && prefill?.pricePerKwh !== undefined
-        ? prefill.pricePerKwh
+        ? round2(prefill.pricePerKwh)
         : 0.39;
-    const defaultTotal = Math.round(defaultKwh * defaultPrice * 100) / 100;
+    const defaultTotal = round2(defaultKwh * defaultPrice);
 
     setDate(todayIso());
     setStationName(prefill?.stationName || '');
     setOperator(prefill?.operator || '');
     setKwh(String(defaultKwh));
-    setPricePerKwh(String(defaultPrice));
-    setTotalEur(String(defaultTotal));
+    setPricePerKwh(defaultPrice.toFixed(2));
+    setTotalEur(defaultTotal.toFixed(2));
     setPowerKw(prefill?.powerKw ? String(Math.round(prefill.powerKw)) : '');
     setNotes('');
     setAlsoOverride(Boolean(prefill?.stationId));
@@ -211,10 +212,8 @@ export const ChargeLogModal: React.FC<ChargeLogModalProps> = ({
             <label htmlFor="log-price">Prix (€/kWh)</label>
             <input
               id="log-price"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.001"
-              min="0"
               value={pricePerKwh}
               onChange={(e) => handlePriceChange(e.target.value)}
             />
@@ -223,10 +222,8 @@ export const ChargeLogModal: React.FC<ChargeLogModalProps> = ({
             <label htmlFor="log-total">Total (€)</label>
             <input
               id="log-total"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
               value={totalEur}
               onChange={(e) => handleTotalChange(e.target.value)}
             />
