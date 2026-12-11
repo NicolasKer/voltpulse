@@ -55,13 +55,15 @@ export function getPriceTier(pricePerKwh: number | null, isFree = false): PriceT
 }
 
 export function formatPriceKwh(price: number | null, includeUnit = false): string {
-  if (price === null || !Number.isFinite(price)) return '? €';
+  if (price === null || !Number.isFinite(price)) {
+    return includeUnit ? 'Prix non communiqué' : 'Prix NC';
+  }
   if (price === 0) return 'Gratuit';
   const formatted = price.toLocaleString('fr-FR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return includeUnit ? `${formatted} €/kWh` : `${formatted} €`;
+  return includeUnit ? `${formatted}\u00A0€/kWh` : `${formatted}\u00A0€`;
 }
 
 function parseFrenchNumber(str: string): number {

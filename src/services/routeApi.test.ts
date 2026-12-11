@@ -46,26 +46,26 @@ describe('sampleRouteQueryCenters', () => {
 describe('resolveDistanceOrigin', () => {
   const paceGps = { lat: 48.146, lon: -1.773 };
 
-  it('uses GPS origin in GPS mode and when panning map within 50 km', () => {
+  it('uses GPS origin only when location.source is gps', () => {
     const gpsRes = resolveDistanceOrigin(
       { lat: 48.146, lon: -1.773, label: 'Pacé (GPS)', source: 'gps' },
       paceGps
     );
     expect(gpsRes).toEqual({ lat: 48.146, lon: -1.773, isGps: true });
-
-    const pannedRes = resolveDistanceOrigin(
-      { lat: 48.1173, lon: -1.6778, label: 'Rennes', source: 'map' },
-      paceGps
-    );
-    expect(pannedRes).toEqual({ lat: 48.146, lon: -1.773, isGps: true });
   });
 
-  it('uses searched city center when > 50 km away or when GPS is unavailable', () => {
-    const farCity = resolveDistanceOrigin(
-      { lat: 45.764, lon: 4.8357, label: 'Lyon', source: 'search' },
+  it('uses searched or map center whenever user explicitly searches or pans elsewhere', () => {
+    const rennesSearch = resolveDistanceOrigin(
+      { lat: 48.1173, lon: -1.6778, label: 'Rennes', source: 'search' },
       paceGps
     );
-    expect(farCity).toEqual({ lat: 45.764, lon: 4.8357, isGps: false });
+    expect(rennesSearch).toEqual({ lat: 48.1173, lon: -1.6778, isGps: false });
+
+    const pannedRes = resolveDistanceOrigin(
+      { lat: 48.1173, lon: -1.6778, label: 'Zone carte', source: 'map' },
+      paceGps
+    );
+    expect(pannedRes).toEqual({ lat: 48.1173, lon: -1.6778, isGps: false });
 
     const noGps = resolveDistanceOrigin(
       { lat: 48.1173, lon: -1.6778, label: 'Rennes', source: 'city' },

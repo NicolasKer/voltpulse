@@ -22,6 +22,13 @@ import {
   formatPriceKwh,
   getPriceTier,
 } from '../utils/tariffParser';
+import {
+  formatCount,
+  formatDuration,
+  formatEur,
+  formatFrenchNumber,
+  round2,
+} from '../utils/textFormat';
 import { formatRelativeTimestamp } from '../services/availabilityApi';
 import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
 import { ModalDialog } from './ModalDialog';
@@ -135,6 +142,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       station.availability.staleCount > 0
   );
   const isOutOfService = station.availability?.status === 'out_of_service';
+  const isOccupiedFull = station.availability?.status === 'occupied';
 
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,24 +164,27 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         station.operator && station.operator !== station.brand
           ? ` · Opérateur ${station.operator}`
           : ''
-      } · ${(station.roadDistanceKm ?? station.distanceKm).toLocaleString('fr-FR', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })} km${station.roadDurationMin !== undefined ? ` (${station.roadDurationMin} min)` : ''}`}
+      } · ${formatFrenchNumber(station.roadDistanceKm ?? station.distanceKm, 1, 1)}\u00A0km${
+        station.roadDurationMin !== undefined
+          ? ` (${formatDuration(station.roadDurationMin)})`
+          : ''
+      }`}
     >
       {/* Hero Price Box */}
       <div
         className={`detail-price-hero tier-${resolvedPrice.tier}${
           isStaleAvailability ? ' is-avail-stale' : ''
-        }${isOutOfService ? ' is-avail-hs' : ''}`}
+        }${isOutOfService ? ' is-avail-hs' : ''}${
+          isOccupiedFull ? ' is-avail-full' : ''
+        }`}
       >
         <div>
           <span className="detail-price-eyebrow">{resolvedPrice.sourceLabel}</span>
           <div className="detail-price-big">
             {resolvedPrice.pricePerKwh === null
-              ? 'Tarif non renseigné'
+              ? 'Prix non communiqué'
               : resolvedPrice.pricePerKwh === 0
-              ? 'Gratuit (0,00 €/kWh)'
+              ? 'Gratuit (0,00\u00A0€/kWh)'
               : formatPriceKwh(resolvedPrice.pricePerKwh, true)}
           </div>
           {resolvedPrice.detailNote && (
@@ -239,9 +250,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                 <span className={`avail-pill avail-${station.availability.status}`}>
                   <span className="avail-pill-dot" aria-hidden="true" />
                   {station.availability.status === 'available'
-                    ? `${station.availability.availableCount} borne${
-                        station.availability.availableCount > 1 ? 's' : ''
-                      } libre${station.availability.availableCount > 1 ? 's' : ''} sur ${
+                    ? `${formatCount(station.availability.availableCount, 'borne libre', 'bornes libres')} sur ${
                         station.availability.totalCount
                       }`
                     : station.availability.status === 'occupied'
@@ -322,7 +331,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
           station.availability.staleCount > 0 && (
             <div className="detail-avail-meta">
               <span>
-                Données opérateur trop anciennes (dernière MÀJ :{' '}
+                Disponibilité non remontée par l’opérateur (dernière donnée :{' '}
                 {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}) — vérifiez
                 directement chez {station.brand || station.operator}.
               </span>
@@ -334,9 +343,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       <div className="detail-specs-grid">
         <div className="detail-spec-tile">
           <span>Points de charge</span>
-          <strong>
-            {station.pointCount} borne{station.pointCount > 1 ? 's' : ''}
-          </strong>
+          <strong>{formatCount(station.pointCount, 'borne', 'bornes')}</strong>
         </div>
         <div className="detail-spec-tile">
           <span>Connecteurs</span>
@@ -357,9 +364,9 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         </div>
       </div>
 
-      {station.address && (
-        <p className="detail-address-line">📍 {station.address}</p>
-      )}
+      <p className="detail-address-line">
+        📍 {station.address || station.city || 'Adresse non renseignée'}
+      </p>
 
       {/* Simulation Card */}
       <section className="detail-card-box">
@@ -369,74 +376,49 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         <div className="detail-sim-metrics">
           <div>
             <span>Énergie ajoutée</span>
-            <strong>{sim.energyKwh} kWh</strong>
+            <strong>{formatFrenchNumber(sim.energyKwh)}&nbsp;kWh</strong>
           </div>
           <div>
             <span>Coût estimé</span>
             <strong className="accent-emerald-txt">
-              {sim.estimatedCostEur !== null
-                ? `${sim.estimatedCostEur.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })} €`
-                : '—'}
+              {sim.estimatedCostEur !== null ? formatEur(sim.estimatedCostEur) : '—'}
             </strong>
           </div>
           <div>
             <span>Temps estimé</span>
-            <strong>~{sim.estimatedMinutes} min</strong>
+            <strong>~{formatDuration(sim.estimatedMinutes)}</strong>
           </div>
           <div>
             <span>Autonomie gagnée</span>
-            <strong>+{sim.estimatedRangeKm} km</strong>
+            <strong>+{sim.estimatedRangeKm}&nbsp;km</strong>
           </div>
         </div>
         {detourEst.totalEffectiveEur !== null && detourEst.detourRoundTripKm > 0 && (
           <p className="detail-compare-line">
-            Détour A/R (
-            {detourEst.detourRoundTripKm.toLocaleString('fr-FR', {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            })}{' '}
-            km · +{detourEst.detourMinutes} min) :{' '}
+            Détour A/R ({formatFrenchNumber(detourEst.detourRoundTripKm, 1, 1)}&nbsp;km · +
+            {formatDuration(detourEst.detourMinutes)}) :{' '}
             <strong>
-              +{detourEst.detourEnergyCostEur?.toLocaleString('fr-FR', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{' '}
-              €
+              +{detourEst.detourEnergyCostEur !== null ? formatEur(detourEst.detourEnergyCostEur) : '—'}
             </strong>{' '}
             → Total réel{' '}
             <strong className="accent-emerald-txt">
-              {detourEst.totalEffectiveEur.toLocaleString('fr-FR', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{' '}
-              €
+              {formatEur(detourEst.totalEffectiveEur)}
             </strong>
           </p>
         )}
         {sim.deltaVsHomeEur !== null && (
           <p className="detail-compare-line">
-            Vs domicile ({formatPriceKwh(vehicle.homeTariffPerKwh, true)}) :{' '}
+            Vs domicile ({formatPriceKwh(round2(vehicle.homeTariffPerKwh), true)}) :{' '}
             <strong>
               {sim.deltaVsHomeEur >= 0 ? '+' : ''}
-              {sim.deltaVsHomeEur.toLocaleString('fr-FR', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{' '}
-              €
+              {formatEur(sim.deltaVsHomeEur)}
             </strong>
             {avgDelta !== null && (
               <>
                 {' · '}Vs moyenne du secteur :{' '}
                 <strong className={avgDelta <= 0 ? 'accent-emerald-txt' : 'accent-rose-txt'}>
                   {avgDelta <= 0 ? '' : '+'}
-                  {avgDelta.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
+                  {formatEur(avgDelta)}
                 </strong>
               </>
             )}
@@ -491,22 +473,23 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                       {be.isProfitable && (
                         <strong className="accent-emerald-txt">
                           {' '}
-                          (-
-                          {be.savingsPerChargeEur.toLocaleString('fr-FR', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{' '}
-                          €/recharge)
+                          (-{formatEur(be.savingsPerChargeEur)}/recharge)
                         </strong>
                       )}
                     </div>
                     <div className="sub-detail-breakeven">
                       {be.isProfitable ? (
                         <>
-                          Rentable dès <strong>{be.breakEvenKwh} kWh/mois</strong> (~
-                          {be.breakEvenCharges} recharge
-                          {(be.breakEvenCharges ?? 0) > 1 ? 's' : ''}
-                          {be.breakEvenKm ? ` · ~${be.breakEvenKm} km` : ''})
+                          <div>
+                            Rentable dès <strong>{be.breakEvenKwh}&nbsp;kWh/mois</strong> (~
+                            {formatFrenchNumber(be.breakEvenCharges ?? 0)}&nbsp;recharge
+                            {(be.breakEvenCharges ?? 0) >= 2 ? 's' : ''}
+                            {be.breakEvenKm ? ` · ~${be.breakEvenKm}\u00A0km` : ''})
+                          </div>
+                          <small className="breakeven-formula">
+                            Calcul : {formatEur(plan.monthlyPriceEur)}&nbsp;÷&nbsp;
+                            {formatPriceKwh(be.savingsPerKwh, true)} économisés
+                          </small>
                         </>
                       ) : (
                         <span>Déjà moins cher sans abonnement sur ce tarif.</span>

@@ -22,6 +22,16 @@ import {
 } from '../utils/tariffParser';
 import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
 import { resolveActiveOcpiPrice } from './ocpiTariffApi';
+import {
+  cleanStationAddress,
+  fixMojibake,
+  formatHoraires,
+  formatReadableStationName,
+  isRawTechnicalName,
+  isTestStationRecord,
+  normalizeAddressKey,
+  toFrenchTitleCase,
+} from '../utils/textFormat';
 
 const DATAGOUV_STATIC_IRVE_URL =
   'https://tabular-api.data.gouv.fr/api/resources/4ca78c71-4ea4-475d-bd3a-d4aef88f7bf8/data/';
@@ -56,7 +66,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v5_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v6_';
 
 interface CacheEntry {
   timestamp: number;
@@ -79,11 +89,11 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
 
 function extractCity(rec: RawIrveRecord): string {
   if (rec.consolidated_commune && rec.consolidated_commune.trim()) {
-    return rec.consolidated_commune.trim();
+    return toFrenchTitleCase(fixMojibake(rec.consolidated_commune.trim()));
   }
-  const addr = rec.adresse_station || '';
+  const addr = fixMojibake(rec.adresse_station || '');
   const match = addr.match(/\b\d{5}\s+([A-Za-zÀ-ÿ'’\- ]{2,})/);
-  if (match) return match[1].trim();
+  if (match) return toFrenchTitleCase(match[1].trim());
   return '';
 }
 
@@ -93,28 +103,35 @@ export function normalizeStationBrand(
   name: string,
   pdcIds: string[]
 ): string {
+  const cleanBrand = fixMojibake(rawBrand).trim();
+  const cleanOp = fixMojibake(operator).trim();
+  const cleanName = fixMojibake(name).trim();
+
   if (
     pdcIds.some((id) => id.toUpperCase().startsWith('FRIZF')) ||
-    /izivia\s*fast/i.test(rawBrand) ||
-    /izivia\s*fast/i.test(name)
+    /izivia\s*fast/i.test(cleanBrand) ||
+    /izivia\s*fast/i.test(cleanName)
   ) {
     return 'IZIVIA Fast';
   }
   if (
     pdcIds.some((id) => id.toUpperCase().startsWith('FRIEN')) ||
-    /iecharge/i.test(rawBrand) ||
-    /iecharge/i.test(operator) ||
-    /iecharge/i.test(name)
+    /iecharge/i.test(cleanBrand) ||
+    /iecharge/i.test(cleanOp) ||
+    /iecharge/i.test(cleanName)
   ) {
     return 'IECharge';
   }
-  if (/^electra$/i.test(operator) || /^electra\b/i.test(rawBrand)) {
+  if (/^electra$/i.test(cleanOp) || /^electra\b/i.test(cleanBrand)) {
     return 'ELECTRA';
   }
-  if (rawBrand && !/^\d+$/.test(rawBrand)) {
-    return rawBrand;
+  if (cleanBrand && !/^\d+$/.test(cleanBrand) && !isRawTechnicalName(cleanBrand)) {
+    return cleanBrand;
   }
-  return operator || 'Réseau indépendant';
+  if (cleanOp && !isRawTechnicalName(cleanOp)) {
+    return cleanOp;
+  }
+  return cleanOp || 'Réseau indépendant';
 }
 
 export function isRestrictedPrivateAccess(
@@ -157,9 +174,21 @@ export function aggregateIrveRecords(
   centerLon: number,
   radiusKm: number
 ): ChargingStation[] {
-  const groups = new Map<string, RawIrveRecord[]>();
+  interface SiteCluster {
+    stationIds: Set<string>;
+    primaryId: string;
+    lat: number;
+    lon: number;
+    brandKey: string;
+    addrKey: string;
+    rows: RawIrveRecord[];
+  }
+
+  const clusters: SiteCluster[] = [];
 
   for (const rec of records) {
+    if (isTestStationRecord(rec)) continue;
+
     const lat = rec.consolidated_latitude;
     const lon = rec.consolidated_longitude;
     if (
@@ -171,37 +200,116 @@ export function aggregateIrveRecords(
       continue;
     }
 
-    const stationKey =
-      rec.id_station_itinerance?.trim() ||
-      rec.id_station_local?.trim() ||
-      `${(rec.nom_station || 'station').trim()}_${lat.toFixed(4)}_${lon.toFixed(4)}`;
+    // Enforce strict orthodromic radius limit
+    const recDistanceKm = haversineKm(centerLat, centerLon, lat, lon);
+    if (recDistanceKm > radiusKm) continue;
 
-    const existing = groups.get(stationKey);
-    if (existing) {
-      existing.push(rec);
+    const explicitId =
+      rec.id_station_itinerance?.trim() || rec.id_station_local?.trim() || '';
+    const city = extractCity(rec);
+    const cleanedAddr = cleanStationAddress(rec.adresse_station, city);
+    const addrKey = normalizeAddressKey(cleanedAddr, city);
+
+    const pdcId = (rec.id_pdc_itinerance || '').trim();
+    const recBrand = normalizeStationBrand(
+      (rec.nom_enseigne || '').trim(),
+      (rec.nom_operateur || '').trim(),
+      (rec.nom_station || '').trim(),
+      pdcId ? [pdcId] : []
+    );
+    const brandKey = recBrand
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+    let matched: SiteCluster | undefined;
+    for (const c of clusters) {
+      if (explicitId && c.stationIds.has(explicitId)) {
+        matched = c;
+        break;
+      }
+      const distBetween = haversineKm(c.lat, c.lon, lat, lon);
+      if (
+        brandKey &&
+        brandKey !== 'reseau independant' &&
+        c.brandKey === brandKey &&
+        distBetween <= 0.12
+      ) {
+        matched = c;
+        break;
+      }
+      if (addrKey.length >= 6 && c.addrKey === addrKey && distBetween <= 0.1) {
+        matched = c;
+        break;
+      }
+    }
+
+    if (matched) {
+      matched.rows.push(rec);
+      if (explicitId) matched.stationIds.add(explicitId);
+      if (!matched.addrKey && addrKey.length >= 6) matched.addrKey = addrKey;
     } else {
-      groups.set(stationKey, [rec]);
+      const primaryId =
+        explicitId ||
+        `${(rec.nom_station || recBrand || 'station').trim()}_${lat.toFixed(4)}_${lon.toFixed(4)}`;
+      clusters.push({
+        stationIds: new Set(explicitId ? [explicitId] : []),
+        primaryId,
+        lat,
+        lon,
+        brandKey,
+        addrKey,
+        rows: [rec],
+      });
     }
   }
 
   const stations: ChargingStation[] = [];
 
-  for (const [stationId, rows] of groups.entries()) {
+  for (const cluster of clusters) {
+    const rows = cluster.rows;
     const first = rows[0];
-    const lat = first.consolidated_latitude as number;
-    const lon = first.consolidated_longitude as number;
+    const stationId = cluster.primaryId;
+    const lat = cluster.lat;
+    const lon = cluster.lon;
     const distanceKm = haversineKm(centerLat, centerLon, lat, lon);
-    if (distanceKm > radiusKm * 1.15) continue;
 
-    const rawBrand = (first.nom_enseigne || '').trim();
-    const operator = (first.nom_operateur || '').trim();
-    const name = (first.nom_station || rawBrand || operator || 'Station de recharge').trim();
     const rowPdcIds = rows
       .map((r) => (r.id_pdc_itinerance || '').trim())
       .filter((id) => id.length > 0);
-    const brand = normalizeStationBrand(rawBrand, operator, name, rowPdcIds);
-    const address = (first.adresse_station || '').trim();
-    const city = extractCity(first);
+
+    // Pick best brand & operator across merged site rows
+    const candidateBrands = rows.map((r) =>
+      normalizeStationBrand(
+        (r.nom_enseigne || '').trim(),
+        (r.nom_operateur || '').trim(),
+        (r.nom_station || '').trim(),
+        rowPdcIds
+      )
+    );
+    const brand =
+      candidateBrands.find((b) => b !== 'Réseau indépendant' && !/allego|greenflux/i.test(b)) ||
+      candidateBrands[0] ||
+      'Réseau indépendant';
+
+    const rawOps = rows.map((r) => fixMojibake(r.nom_operateur || '').trim()).filter(Boolean);
+    const operator = rawOps.find((op) => !isRawTechnicalName(op)) || rawOps[0] || brand;
+
+    const city = rows.map((r) => extractCity(r)).find((c) => c.length > 0) || '';
+    const cleanedAddresses = rows
+      .map((r) => cleanStationAddress(r.adresse_station, city))
+      .filter((a) => a.length > 0);
+    const address =
+      cleanedAddresses.sort((a, b) => b.length - a.length)[0] ||
+      (city ? city : '');
+
+    const formattedNames = rows
+      .map((r) => (r.nom_station || '').trim())
+      .filter((n) => n.length > 0 && !isRawTechnicalName(n))
+      .map((n) => formatReadableStationName(n, brand, address, city));
+    const name =
+      formattedNames[0] || formatReadableStationName('', brand, address, city);
 
     const allConnectors = new Set<ConnectorType>();
     const pdcIdSet = new Set<string>();
@@ -211,8 +319,9 @@ export function aggregateIrveRecords(
     let latestDateMaj: string | null = null;
     let rawTariffSample: string | null = null;
     let tariffUrlSample: string | null = null;
-    const horaires = (first.horaires || '').trim();
-    const conditionAcces = (first.condition_acces || '').trim();
+    const rawHoraires = rows.map((r) => (r.horaires || '').trim()).find(Boolean) || '';
+    const horaires = formatHoraires(rawHoraires);
+    const conditionAcces = fixMojibake((first.condition_acces || '').trim());
 
     const tierBuckets = new Map<
       number,
@@ -374,16 +483,24 @@ export function applyPricingLayers(
       };
     }
 
-    // Check live OCPI tariff from QualiCharge (for non-free stations)
+    // Check live OCPI tariff from QualiCharge (prefer most recently updated feed, breaking ties by lowest active price)
     let bestOcpi: OcpiTariffEvaluation | null = null;
+    let bestOcpiUpdatedMs = -1;
     let bestOcpiPrice = Infinity;
     if (!st.isFree && st.pdcIds.length > 0) {
       for (const pdcId of st.pdcIds) {
         const cand = ocpiIndex[pdcId];
         if (!cand) continue;
+        const candUpdatedMs = cand.updatedAt ? Date.parse(cand.updatedAt) : 0;
+        const validUpdatedMs = Number.isFinite(candUpdatedMs) ? candUpdatedMs : 0;
         const candPrice = resolveActiveOcpiPrice(cand, nowDate).pricePerKwh;
-        if (!bestOcpi || candPrice < bestOcpiPrice) {
+        if (
+          !bestOcpi ||
+          validUpdatedMs > bestOcpiUpdatedMs ||
+          (validUpdatedMs === bestOcpiUpdatedMs && candPrice < bestOcpiPrice)
+        ) {
           bestOcpi = cand;
+          bestOcpiUpdatedMs = validUpdatedMs;
           bestOcpiPrice = candPrice;
         }
       }

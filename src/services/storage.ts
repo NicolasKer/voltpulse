@@ -1,4 +1,5 @@
 import { DEFAULT_VEHICLE_PROFILE, EvPreset } from '../data/networkTariffs';
+import { round2 } from '../utils/textFormat';
 import {
   ChargeLogEntry,
   FavoriteStation,
@@ -33,7 +34,7 @@ export const DEFAULT_FILTERS: SearchFilters = {
   knownPriceOnly: false,
   availableOnly: false,
   publicOnly: true,
-  sortBy: 'price',
+  sortBy: 'total_cost',
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -56,7 +57,11 @@ function writeJson<T>(key: string, value: T): void {
 
 export function loadVehicleProfile(): VehicleProfile {
   const saved = readJson<Partial<VehicleProfile> | null>(KEYS.vehicle, null);
-  return { ...DEFAULT_VEHICLE_PROFILE, ...(saved || {}) };
+  const merged = { ...DEFAULT_VEHICLE_PROFILE, ...(saved || {}) };
+  return {
+    ...merged,
+    homeTariffPerKwh: round2(Number(merged.homeTariffPerKwh) || DEFAULT_VEHICLE_PROFILE.homeTariffPerKwh),
+  };
 }
 
 export function saveVehicleProfile(profile: VehicleProfile): void {
@@ -171,7 +176,11 @@ export function importAllDataJson(jsonStr: string): VoltPulseBackup {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Fichier JSON invalide.');
   }
-  const vehicle = { ...DEFAULT_VEHICLE_PROFILE, ...(parsed.vehicle || {}) };
+  const mergedVehicle = { ...DEFAULT_VEHICLE_PROFILE, ...(parsed.vehicle || {}) };
+  const vehicle = {
+    ...mergedVehicle,
+    homeTariffPerKwh: round2(Number(mergedVehicle.homeTariffPerKwh) || DEFAULT_VEHICLE_PROFILE.homeTariffPerKwh),
+  };
   const customVehicles = Array.isArray(parsed.customVehicles) ? parsed.customVehicles : [];
   const overrides =
     parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {};

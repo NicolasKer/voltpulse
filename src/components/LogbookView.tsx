@@ -17,6 +17,7 @@ import {
   VehicleProfile,
 } from '../types/charging';
 import { formatPriceKwh, getPriceTier } from '../utils/tariffParser';
+import { formatCount, formatEur, round2 } from '../utils/textFormat';
 
 interface LogbookViewProps {
   logs: ChargeLogEntry[];
@@ -133,7 +134,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
               </div>
               <div className="pr-footer-row">
                 <span className="pr-date-tag">
-                  {kpis.count} recharge{kpis.count > 1 ? 's' : ''}
+                  {formatCount(kpis.count, 'recharge', 'recharges')}
                 </span>
               </div>
             </div>
@@ -164,7 +165,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
               </div>
               <div className="pr-footer-row">
                 <span className="e1rm-pill">
-                  Maison : {formatPriceKwh(vehicle.homeTariffPerKwh)}
+                  Maison : {formatPriceKwh(round2(vehicle.homeTariffPerKwh))}
                 </span>
               </div>
             </div>
@@ -269,14 +270,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                         <strong>{entry.kwh} kWh</strong>
                       </span>
                       <span>
-                        Total :{' '}
-                        <strong>
-                          {entry.totalEur.toLocaleString('fr-FR', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}{' '}
-                          €
-                        </strong>
+                        Total : <strong>{formatEur(entry.totalEur)}</strong>
                       </span>
                       {entry.powerKw ? <span>{entry.powerKw} kW</span> : null}
                     </div>

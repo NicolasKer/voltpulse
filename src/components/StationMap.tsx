@@ -10,6 +10,7 @@ import { haversineKm } from '../services/irveApi';
 
 interface StationMapProps {
   center: GeoLocation;
+  radiusKm?: number;
   userGpsPos?: { lat: number; lon: number; accuracy?: number } | null;
   route?: DrivingRoute | null;
   stations: ChargingStation[];
@@ -23,8 +24,16 @@ interface StationMapProps {
   isFullHeight?: boolean;
 }
 
+export function targetZoomForRadius(radiusKm: number): number {
+  if (radiusKm <= 5) return 13;
+  if (radiusKm <= 15) return 12;
+  if (radiusKm <= 30) return 11;
+  return 10;
+}
+
 export const StationMap: React.FC<StationMapProps> = ({
   center,
+  radiusKm = 15,
   userGpsPos = null,
   route = null,
   stations,
@@ -147,9 +156,11 @@ export const StationMap: React.FC<StationMapProps> = ({
         isExplicitRecenter,
       })
     ) {
-      map.setView([center.lat, center.lon], map.getZoom(), { animate: true });
+      map.setView([center.lat, center.lon], targetZoomForRadius(radiusKm), {
+        animate: true,
+      });
     }
-  }, [center.lat, center.lon, recenterTick]);
+  }, [center.lat, center.lon, recenterTick, radiusKm]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -191,7 +202,7 @@ export const StationMap: React.FC<StationMapProps> = ({
       .bindTooltip(`Arrivée : ${route.end.label}`)
       .addTo(routeLayer);
 
-    map.fitBounds(L.latLngBounds(route.polyline), { padding: [36, 36] });
+    map.fitBounds(L.latLngBounds(route.polyline), { padding: [48, 48], maxZoom: 12 });
   }, [route]);
 
   useEffect(() => {
@@ -238,12 +249,13 @@ export const StationMap: React.FC<StationMapProps> = ({
     if (!layer || !map) return;
     layer.clearLayers();
 
+    const adaptiveCellPx = zoom <= 10 ? 94 : zoom === 11 ? 84 : 76;
     const clusteredItems = clusterStationsByGrid(
       stations.slice(0, 260),
       zoom,
       cheapestPrice,
       selectedStationId,
-      58
+      adaptiveCellPx
     );
 
     // Render expensive/unknown first and cheapest/clusters last so cheapest pills sit on top

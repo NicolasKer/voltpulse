@@ -21,6 +21,12 @@ import {
   estimateTotalCostWithDetour,
   formatPriceKwh,
 } from '../utils/tariffParser';
+import {
+  formatCount,
+  formatDuration,
+  formatEur,
+  formatFrenchNumber,
+} from '../utils/textFormat';
 
 interface StationCardProps {
   station: ChargingStation;
@@ -88,11 +94,26 @@ export const StationCard: React.FC<StationCardProps> = ({
       ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
       : null;
 
+  let hourlyRange: { min: number; max: number } | null = null;
+  if (
+    resolvedPrice.source === 'ocpi' &&
+    resolvedPrice.timeSlots &&
+    resolvedPrice.timeSlots.length > 1
+  ) {
+    const slotPrices = resolvedPrice.timeSlots.map((s) => s.pricePerKwh);
+    const min = Math.min(...slotPrices);
+    const max = Math.max(...slotPrices);
+    if (Math.abs(max - min) >= 0.005) {
+      hourlyRange = { min, max };
+    }
+  }
+
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lon}`;
   const isStaleAvailability = Boolean(
     availability && availability.knownCount === 0 && availability.staleCount > 0
   );
   const isOutOfService = availability?.status === 'out_of_service';
+  const isOccupiedFull = availability?.status === 'occupied';
 
   return (
     <article
@@ -100,13 +121,15 @@ export const StationCard: React.FC<StationCardProps> = ({
         isCheapest ? ' is-cheapest-card' : ''
       }${isStaleAvailability ? ' is-avail-stale' : ''}${
         isOutOfService ? ' is-avail-hs' : ''
-      }`}
+      }${isOccupiedFull ? ' is-avail-full' : ''}`}
     >
       <div className="station-card-main" onClick={() => onSelect(station)}>
         <div
           className={`price-hero-badge tier-${resolvedPrice.tier}${
             isStaleAvailability ? ' is-avail-stale' : ''
-          }${isOutOfService ? ' is-avail-hs' : ''}`}
+          }${isOutOfService ? ' is-avail-hs' : ''}${
+            isOccupiedFull ? ' is-avail-full' : ''
+          }`}
         >
           {isOutOfService ? (
             <span
@@ -114,22 +137,32 @@ export const StationCard: React.FC<StationCardProps> = ({
               title="Station hors service"
               aria-hidden="true"
             />
+          ) : isOccupiedFull ? (
+            <span
+              className="price-stale-dot"
+              title="Toutes les bornes sont occupées"
+              aria-hidden="true"
+            />
           ) : isStaleAvailability ? (
             <span
               className="price-stale-dot"
-              title="État temps réel indisponible"
+              title="Disponibilité non remontée par l’opérateur"
               aria-hidden="true"
             />
           ) : null}
           <div className="price-hero-val">
             {resolvedPrice.pricePerKwh === null
-              ? '? €'
+              ? 'Prix NC'
               : resolvedPrice.pricePerKwh === 0
-              ? '0,00 €'
+              ? '0,00\u00A0€'
               : formatPriceKwh(resolvedPrice.pricePerKwh)}
           </div>
           <div className="price-hero-unit">
-            {resolvedPrice.pricePerKwh === 0 ? 'GRATUIT' : 'par kWh'}
+            {resolvedPrice.pricePerKwh === null
+              ? 'non communiqué'
+              : resolvedPrice.pricePerKwh === 0
+              ? 'GRATUIT'
+              : 'par kWh'}
           </div>
           <div className={`price-source-tag src-${resolvedPrice.source}`}>
             {resolvedPrice.source === 'user' && (
@@ -178,20 +211,20 @@ export const StationCard: React.FC<StationCardProps> = ({
                   {(station.roadDistanceKm ?? station.distanceKm).toLocaleString('fr-FR', {
                     minimumFractionDigits: 1,
                     maximumFractionDigits: 1,
-                  })}{' '}
-                  km
-                  {station.roadDurationMin !== undefined ? ` · ${station.roadDurationMin} min` : ''}
+                  })}
+                  {'\u00A0km'}
+                  {station.roadDurationMin !== undefined
+                    ? ` · ${formatDuration(station.roadDurationMin)}`
+                    : ''}
                 </>
               )}
             </span>
           </div>
 
           <h3 className="station-name">{station.name}</h3>
-          {(station.address || station.city) && (
-            <p className="station-addr">
-              {station.address || station.city}
-            </p>
-          )}
+          <p className="station-addr">
+            {station.address || station.city || 'Adresse non renseignée'}
+          </p>
 
           <div className="station-chips-row">
             {availability && availability.knownCount > 0 ? (
@@ -206,9 +239,13 @@ export const StationCard: React.FC<StationCardProps> = ({
                   : 'Hors service'}
               </span>
             ) : availability && availability.staleCount > 0 ? (
-              <span className="avail-pill avail-stale">
+              <span
+                className="avail-pill avail-stale"
+                title="Disponibilité non remontée par l’opérateur"
+                aria-label="Disponibilité non remontée par l’opérateur"
+              >
                 <span className="avail-pill-dot" aria-hidden="true" />
-                État non fiable
+                Dispo non remontée
               </span>
             ) : isLoadingAvailability && station.pdcIds.length > 0 ? (
               <span className="avail-pill avail-loading">Dispo…</span>
@@ -216,12 +253,12 @@ export const StationCard: React.FC<StationCardProps> = ({
             {station.maxPowerKw > 0 && (
               <span className="spec-chip power-chip">
                 <Zap size={12} aria-hidden="true" />
-                {Math.round(station.maxPowerKw)} kW
+                {Math.round(station.maxPowerKw)}&nbsp;kW
               </span>
             )}
             {!(availability && availability.knownCount > 0) && (
               <span className="spec-chip">
-                {station.pointCount} borne{station.pointCount > 1 ? 's' : ''}
+                {formatCount(station.pointCount, 'borne', 'bornes')}
               </span>
             )}
             {station.paymentCb && (
@@ -229,15 +266,22 @@ export const StationCard: React.FC<StationCardProps> = ({
                 <CreditCard size={11} aria-hidden="true" /> CB
               </span>
             )}
-            {hourlyInfo?.activeSlot && (
+            {hourlyRange ? (
               <span className="spec-chip hourly-chip">
                 <Clock size={11} aria-hidden="true" />
-                {hourlyInfo.nextCheaperSlot
-                  ? `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} · ${formatPriceKwh(
-                      hourlyInfo.nextCheaperSlot.pricePerKwh
-                    )} dès ${hourlyInfo.nextCheaperSlot.startLabel}`
-                  : `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} (tarif bas)`}
+                {formatPriceKwh(hourlyRange.min)} – {formatPriceKwh(hourlyRange.max)} selon l’heure
               </span>
+            ) : (
+              hourlyInfo?.activeSlot && (
+                <span className="spec-chip hourly-chip">
+                  <Clock size={11} aria-hidden="true" />
+                  {hourlyInfo.nextCheaperSlot
+                    ? `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} · ${formatPriceKwh(
+                        hourlyInfo.nextCheaperSlot.pricePerKwh
+                      )} dès ${hourlyInfo.nextCheaperSlot.startLabel}`
+                    : `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} (tarif bas)`}
+                </span>
+              )
             )}
             {activeBreakeven && activeBreakeven.isProfitable && (
               <span className="spec-chip sub-chip">
@@ -265,44 +309,25 @@ export const StationCard: React.FC<StationCardProps> = ({
           {detourEst && detourEst.totalEffectiveEur !== null ? (
             <>
               <span className="sim-main-txt">
-                Détour{' '}
-                {detourEst.detourRoundTripKm.toLocaleString('fr-FR', {
-                  minimumFractionDigits: 1,
-                  maximumFractionDigits: 1,
-                })}{' '}
-                km A/R :{' '}
-                <strong>
-                  ~
-                  {detourEst.totalEffectiveEur.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
-                </strong>
+                Détour {formatFrenchNumber(detourEst.detourRoundTripKm, 1, 1)}&nbsp;km A/R :{' '}
+                <strong>~{formatEur(detourEst.totalEffectiveEur)}</strong>
               </span>
               <span className="sim-sub-txt">
-                +{detourEst.detourMinutes} min · soit{' '}
+                +{formatDuration(detourEst.detourMinutes)} · soit{' '}
                 {formatPriceKwh(detourEst.effectivePricePerKwh, true)}
               </span>
             </>
           ) : sim.estimatedCostEur !== null ? (
             <>
               <span className="sim-main-txt">
-                ⚡ {sim.energyKwh} kWh :{' '}
-                <strong>
-                  ~
-                  {sim.estimatedCostEur.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
-                </strong>
+                ⚡ {formatFrenchNumber(sim.energyKwh)}&nbsp;kWh :{' '}
+                <strong>~{formatEur(sim.estimatedCostEur)}</strong>
               </span>
-              <span className="sim-sub-txt">~{sim.estimatedMinutes} min</span>
+              <span className="sim-sub-txt">{formatDuration(sim.estimatedMinutes)}</span>
             </>
           ) : (
             <span className="sim-unknown-txt">
-              Prix non publié — appuyez pour noter le tarif vu sur place
+              Prix non communiqué — appuyez pour noter le tarif vu sur place
             </span>
           )}
         </button>

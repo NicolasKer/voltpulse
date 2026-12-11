@@ -215,11 +215,7 @@ export function resolveDistanceOrigin(
   location: GeoLocation,
   userGpsPos: { lat: number; lon: number } | null
 ): { lat: number; lon: number; isGps: boolean } {
-  if (
-    userGpsPos &&
-    (location.source === 'gps' ||
-      haversineKm(userGpsPos.lat, userGpsPos.lon, location.lat, location.lon) <= 50)
-  ) {
+  if (userGpsPos && location.source === 'gps') {
     return { lat: userGpsPos.lat, lon: userGpsPos.lon, isGps: true };
   }
   return { lat: location.lat, lon: location.lon, isGps: false };

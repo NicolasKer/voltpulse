@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Download, Info, QrCode, Smartphone, Ticket, Trash2, Upload } from 'lucide-react';
+import { Download, ExternalLink, Info, QrCode, Smartphone, Ticket, Trash2, Upload } from 'lucide-react';
 import { SUBSCRIPTION_PLANS } from '../data/networkTariffs';
 import { PowerMode, SearchFilters, VehicleProfile } from '../types/charging';
 import { computeSubscriptionBreakeven, formatPriceKwh } from '../utils/tariffParser';
+import { formatEur, formatFrenchNumber, round2 } from '../utils/textFormat';
 import { ModalDialog } from './ModalDialog';
 
 interface SettingsModalProps {
@@ -97,7 +98,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       <div className="detail-card-box">
         <h2 className="detail-subhead">Préférences par défaut</h2>
-        <div className="vehicle-fields-grid">
+        <div className="vehicle-fields-grid settings-prefs-grid">
           <div className="field-group">
             <label htmlFor="pref-radius">Rayon de recherche</label>
             <select
@@ -123,8 +124,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onUpdateFilters({ ...filters, powerMode: e.target.value as PowerMode })
               }
             >
-              <option value="ccs50">DC Rapide (≥ 24 kW)</option>
-              <option value="ccs150">CCS Ultra (≥ 150 kW)</option>
+              <option value="ccs50">Rapide (≥ 24 kW)</option>
+              <option value="ccs150">Ultra (≥ 150 kW)</option>
               <option value="ac">Type 2 AC (≤ 22 kW)</option>
               <option value="all">Toutes prises</option>
             </select>
@@ -139,11 +140,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               step="0.01"
               min="0"
               max="1"
-              value={vehicle.homeTariffPerKwh}
+              value={round2(vehicle.homeTariffPerKwh)}
               onChange={(e) =>
                 onUpdateVehicle({
                   ...vehicle,
-                  homeTariffPerKwh: Math.max(0, Number(e.target.value) || 0.2),
+                  homeTariffPerKwh: round2(
+                    Math.max(0, Number.parseFloat(e.target.value.replace(',', '.')) || 0.2)
+                  ),
                 })
               }
             />
@@ -184,7 +187,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </small>
                   {be.isProfitable && (
                     <small className="sub-plan-breakeven">
-                      Rentable ≥ {be.breakEvenKwh} kWh/mois (~{be.breakEvenCharges} rech.)
+                      Rentable ≥ {be.breakEvenKwh}&nbsp;kWh/mois (~
+                      {formatFrenchNumber(be.breakEvenCharges ?? 0)}&nbsp;rech.) ·{' '}
+                      {formatEur(plan.monthlyPriceEur)}&nbsp;÷&nbsp;
+                      {formatPriceKwh(be.savingsPerKwh, true)}
                     </small>
                   )}
                 </span>
@@ -220,8 +226,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="legend-dot good">0,36–0,48 €</span>
             <span className="legend-dot medium">0,49–0,58 €</span>
             <span className="legend-dot expensive">≥ 0,59 €</span>
-            <span className="legend-dot unknown">Inconnu</span>
+            <span className="legend-dot unknown">Prix NC</span>
           </div>
+        </div>
+      </details>
+
+      <details className="irve-raw-details" style={{ marginTop: '0.65rem' }}>
+        <summary>
+          <ExternalLink size={14} aria-hidden="true" /> Sources de données, mentions &amp; contact
+        </summary>
+        <div className="irve-raw-body">
+          <p>
+            <strong>VoltPulse</strong> est un projet indépendant et gratuit dédié à la lisibilité
+            des tarifs au kWh de la recharge publique en France.
+          </p>
+          <ul className="sources-links-list">
+            <li>
+              <a
+                href="https://www.data.gouv.fr/fr/datasets/fichier-consolide-des-bornes-de-recharge-pour-vehicules-electriques/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={12} aria-hidden="true" /> Base nationale IRVE (data.gouv.fr)
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://transport.data.gouv.fr/datasets/fichier-consolide-des-bornes-de-recharge-pour-vehicules-electriques-irve"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={12} aria-hidden="true" /> Disponibilité temps réel (transport.data.gouv.fr)
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://www.data.gouv.fr/fr/datasets/base-nationale-des-tarifs-irve-qualicharge/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={12} aria-hidden="true" /> Tarifs dynamiques OCPI QualiCharge
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink size={12} aria-hidden="true" /> Cartographie OpenStreetMap
+              </a>
+              {' · '}
+              <a
+                href="https://project-osrm.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Distances routières OSRM
+              </a>
+            </li>
+          </ul>
+          <p className="tier-meta" style={{ marginTop: '0.45rem' }}>
+            Les prix et disponibilités sont fournis à titre indicatif d’après les flux ouverts :
+            vérifiez toujours le tarif affiché sur la borne ou l’application opérateur avant de
+            brancher. Vos relevés et favoris restent stockés uniquement dans votre navigateur.
+          </p>
+          <p style={{ marginTop: '0.4rem' }}>
+            <a
+              href="https://github.com/NicolasKer/voltpulse/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="open-sheet-link"
+            >
+              <ExternalLink size={13} aria-hidden="true" /> Signaler une erreur ou proposer une amélioration (GitHub)
+            </a>
+          </p>
         </div>
       </details>
 

@@ -112,3 +112,65 @@ describe('isRestrictedPrivateAccess', () => {
     ).toBe(true);
   });
 });
+
+describe('deduplication, test filtering, and strict radius', () => {
+  it('deduplicates same-site bollards/operators, hides [TEST] stations, and enforces strict radius', () => {
+    const records: RawIrveRecord[] = [
+      {
+        id_station_itinerance: 'FRTEST01',
+        id_pdc_itinerance: 'FRTEST011',
+        nom_station: '[TEST] - Apricom - Bron',
+        nom_enseigne: 'Test',
+        nom_operateur: 'Apricom',
+        consolidated_latitude: 48.1173,
+        consolidated_longitude: -1.6778,
+        puissance_nominale: 50,
+        gratuit: true,
+      },
+      // Same site, two slightly different station IDs / operators (e.g. Carrefour Allego + IRVE Carrefour)
+      {
+        id_station_itinerance: 'FRALL001',
+        id_pdc_itinerance: 'FRALL0011',
+        nom_station: 'Carrefour Energies - Cesson',
+        nom_enseigne: 'Allego',
+        nom_operateur: 'Allego',
+        adresse_station: 'Rue de la Rigourdiere, 35510 Cesson-Sévigné',
+        consolidated_latitude: 48.118,
+        consolidated_longitude: -1.615,
+        puissance_nominale: 150,
+        prise_type_combo_ccs: true,
+      },
+      {
+        id_station_itinerance: 'FRCAR001',
+        id_pdc_itinerance: 'FRCAR0011',
+        nom_station: 'Carrefour Cesson',
+        nom_enseigne: 'Carrefour Energies',
+        nom_operateur: 'Carrefour',
+        adresse_station: 'Rue de la Rigourdière, 35510 Cesson-Sévigné',
+        consolidated_latitude: 48.1182,
+        consolidated_longitude: -1.6152,
+        puissance_nominale: 50,
+        prise_type_combo_ccs: true,
+      },
+      // Beyond 5 km strict radius (~7.5 km away from center)
+      {
+        id_station_itinerance: 'FRFAR001',
+        id_pdc_itinerance: 'FRFAR0011',
+        nom_station: 'Far Station',
+        nom_enseigne: 'Electra',
+        nom_operateur: 'Electra',
+        consolidated_latitude: 48.185,
+        consolidated_longitude: -1.6778,
+        puissance_nominale: 300,
+      },
+    ];
+
+    const stations = aggregateIrveRecords(records, 48.1173, -1.6778, 5);
+    expect(stations).toHaveLength(1);
+    expect(stations[0].brand).toBe('Carrefour Energies');
+    expect(stations[0].pointCount).toBe(2);
+    expect(stations[0].pdcIds).toEqual(['FRALL0011', 'FRCAR0011']);
+    expect(stations[0].maxPowerKw).toBe(150);
+    expect(stations[0].tiers).toHaveLength(2);
+  });
+});

@@ -81,6 +81,11 @@ import {
   formatPriceKwh,
 } from './utils/tariffParser';
 import { shouldApplyBackgroundGpsToLocation } from './utils/mapViewport';
+import {
+  formatCount,
+  formatDuration,
+  formatFrenchNumber,
+} from './utils/textFormat';
 import { StationMap } from './components/StationMap';
 import { StationCard } from './components/StationCard';
 import { StationDetailModal } from './components/StationDetailModal';
@@ -94,6 +99,8 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
+
+const PAGE_SIZE = 20;
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'stations' | 'simulator' | 'logbook'>('stations');
@@ -135,8 +142,12 @@ export const App: React.FC = () => {
 
   // Search / Geocoding / Live GPS state
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const selectedQueryRef = useRef<string>('');
   const [suggestions, setSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingPlace, setIsSearchingPlace] = useState<boolean>(false);
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
+  const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
+  const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
   const [userGpsPos, setUserGpsPos] = useState<{
     lat: number;
     lon: number;
@@ -244,7 +255,7 @@ export const App: React.FC = () => {
 
   // Load IRVE stations (around location OR along active driving route)
   const loadStations = useCallback(
-    async (bypassCache = false) => {
+    async (bypassCache = false): Promise<boolean> => {
       const controller = new AbortController();
       setIsLoading(true);
       setFetchError(null);
@@ -272,17 +283,19 @@ export const App: React.FC = () => {
               );
         setRawStations(res.stations);
         setIsTruncated(res.truncated);
+        setLastSyncAt(new Date());
+        return true;
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof DOMException && err.name === 'AbortError') return false;
         setFetchError(
           err instanceof Error
             ? err.message
             : 'Impossible de joindre la base nationale IRVE.'
         );
+        return false;
       } finally {
         setIsLoading(false);
       }
-      return () => controller.abort();
     },
     [
       searchMode,
@@ -325,6 +338,7 @@ export const App: React.FC = () => {
         if (!active) return;
         setRawStations(res.stations);
         setIsTruncated(res.truncated);
+        setLastSyncAt(new Date());
       } catch (err) {
         if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
         setFetchError(
@@ -381,7 +395,7 @@ export const App: React.FC = () => {
   // Debounced IGN place autocomplete
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || q === selectedQueryRef.current) {
       setSuggestions([]);
       setIsSearchingPlace(false);
       return;
@@ -405,6 +419,11 @@ export const App: React.FC = () => {
       controller.abort();
     };
   }, [searchQuery]);
+
+  // Reset pagination whenever search context or filters change
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [filters, location.lat, location.lon, searchMode, activeRoute]);
 
   // Persist user changes
   const updateLocation = useCallback((next: GeoLocation) => {
@@ -504,7 +523,7 @@ export const App: React.FC = () => {
       const route = await fetchDrivingRoute(location, dest);
       setActiveRoute(route);
       setSearchMode('route');
-      showToast(`🛣️ Trajet tracé : ${route.distanceKm} km (~${route.durationMin} min)`);
+      showToast(`🛣️ Trajet tracé : ${formatFrenchNumber(route.distanceKm, 1, 1)}\u00A0km (~${formatDuration(route.durationMin)})`);
     } catch (err) {
       setRouteError(
         err instanceof Error ? err.message : 'Impossible de calculer le trajet.'
@@ -520,9 +539,77 @@ export const App: React.FC = () => {
     setDestSuggestions([]);
     setRouteError(null);
     setSearchMode('around');
+    setRecenterTick((t) => t + 1);
     if (filters.sortBy === 'route_order') {
-      updateFilters({ ...filters, sortBy: 'price' });
+      updateFilters({ ...filters, sortBy: 'total_cost' });
     }
+  };
+
+  const handleApplyPlace = useCallback(
+    (place: GeocodedPlace) => {
+      const label = place.city || place.label;
+      hasManualLocationRef.current = true;
+      isExploringMapRef.current = false;
+      selectedQueryRef.current = label;
+      setSearchQuery(label);
+      setSuggestions([]);
+      setLocation({
+        lat: place.lat,
+        lon: place.lon,
+        label,
+        source: 'search',
+      });
+      saveLastLocation({
+        lat: place.lat,
+        lon: place.lon,
+        label,
+        source: 'search',
+      });
+      setRecenterTick((t) => t + 1);
+    },
+    []
+  );
+
+  const handleSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    if (suggestions.length > 0) {
+      handleApplyPlace(suggestions[0]);
+      return;
+    }
+    setIsSearchingPlace(true);
+    try {
+      const places = await searchFrenchPlaces(q);
+      if (places.length > 0) {
+        handleApplyPlace(places[0]);
+      } else {
+        showToast('Aucun lieu trouvé pour cette recherche.');
+      }
+    } catch {
+      showToast('Erreur lors de la recherche de lieu.');
+    } finally {
+      setIsSearchingPlace(false);
+    }
+  };
+
+  const handleTopbarRefresh = async () => {
+    setIsManualRefreshing(true);
+    bypassAvailCacheRef.current = true;
+    setAvailabilityRefreshTick((t) => t + 1);
+    const ok = await loadStations(true);
+    const now = new Date();
+    const hhmm = now.toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (ok) {
+      setLastSyncAt(now);
+      showToast(`✅ Données actualisées à ${hhmm}`);
+    } else {
+      showToast('⚠️ Échec de l’actualisation des données');
+    }
+    setIsManualRefreshing(false);
   };
 
   const applyGpsCoords = useCallback(
@@ -740,6 +827,7 @@ export const App: React.FC = () => {
         );
         if (!active) return;
         setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
+        setLastSyncAt(new Date());
       } catch {
         // Fail silently: station list & pricing remain usable without dynamic feed
       } finally {
@@ -847,7 +935,12 @@ export const App: React.FC = () => {
   const visibleStations = useMemo(() => {
     const isRouteActive = searchMode === 'route' && Boolean(activeRoute);
     const filtered = stationsEnriched.filter((st) => {
-      if (!isRouteActive && st.distanceKm > filters.radiusKm) return false;
+      if (
+        !isRouteActive &&
+        haversineKm(location.lat, location.lon, st.lat, st.lon) > filters.radiusKm
+      ) {
+        return false;
+      }
       if (filters.publicOnly && isRestrictedPrivateAccess(st)) {
         return false;
       }
@@ -878,7 +971,20 @@ export const App: React.FC = () => {
     const effectiveDist = (st: ChargingStation) =>
       st.routeDetourKm ?? st.roadDistanceKm ?? st.distanceKm;
 
+    const usabilityRank = (st: ChargingStation) => {
+      if (st.availability?.status === 'out_of_service') return 2;
+      if (st.availability?.status === 'occupied') return 1;
+      return 0;
+    };
+
     filtered.sort((a, b) => {
+      if (filters.sortBy === 'route_order') {
+        return (a.alongRouteKm ?? effectiveDist(a)) - (b.alongRouteKm ?? effectiveDist(b));
+      }
+
+      const rankDiff = usabilityRank(a) - usabilityRank(b);
+      if (rankDiff !== 0) return rankDiff;
+
       if (filters.sortBy === 'price') {
         const pa = a.resolvedPrice.pricePerKwh;
         const pb = b.resolvedPrice.pricePerKwh;
@@ -895,9 +1001,6 @@ export const App: React.FC = () => {
         if (ta === null && tb !== null) return 1;
         return effectiveDist(a) - effectiveDist(b);
       }
-      if (filters.sortBy === 'route_order') {
-        return (a.alongRouteKm ?? effectiveDist(a)) - (b.alongRouteKm ?? effectiveDist(b));
-      }
       if (filters.sortBy === 'power') {
         if (b.maxPowerKw !== a.maxPowerKw) return b.maxPowerKw - a.maxPowerKw;
         return effectiveDist(a) - effectiveDist(b);
@@ -906,12 +1009,21 @@ export const App: React.FC = () => {
     });
 
     return filtered;
-  }, [stationsEnriched, filters, searchMode, activeRoute, vehicle]);
+  }, [
+    stationsEnriched,
+    filters,
+    searchMode,
+    activeRoute,
+    vehicle,
+    location.lat,
+    location.lon,
+  ]);
 
   const sectorStats = useMemo(() => {
     const prices = visibleStations
       .map((s) => s.resolvedPrice.pricePerKwh)
       .filter((p): p is number => p !== null);
+    const totalPoints = visibleStations.reduce((sum, s) => sum + s.pointCount, 0);
     const availableStationsCount = visibleStations.filter(
       (s) => s.availability?.status === 'available'
     ).length;
@@ -923,6 +1035,8 @@ export const App: React.FC = () => {
       return {
         cheapest: null as number | null,
         average: null as number | null,
+        pricedCount: 0,
+        totalPoints,
         availableStationsCount,
         knownAvailCount,
       };
@@ -930,7 +1044,14 @@ export const App: React.FC = () => {
     const cheapest = Math.min(...prices);
     const average =
       Math.round((prices.reduce((a, b) => a + b, 0) / prices.length) * 1000) / 1000;
-    return { cheapest, average, availableStationsCount, knownAvailCount };
+    return {
+      cheapest,
+      average,
+      pricedCount: prices.length,
+      totalPoints,
+      availableStationsCount,
+      knownAvailCount,
+    };
   }, [visibleStations]);
 
   const selectedStation = useMemo(
@@ -1105,17 +1226,16 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="icon-ghost-btn"
-            onClick={() => {
-              bypassAvailCacheRef.current = true;
-              setAvailabilityRefreshTick((t) => t + 1);
-              void loadStations(true);
-            }}
+            onClick={() => void handleTopbarRefresh()}
+            disabled={isManualRefreshing}
             aria-label="Actualiser les bornes et disponibilités"
             title="Actualiser"
           >
             <RefreshCw
               size={17}
-              className={isLoading || isLoadingAvailability ? 'spin' : ''}
+              className={
+                isManualRefreshing || isLoading || isLoadingAvailability ? 'spin' : ''
+              }
               aria-hidden="true"
             />
           </button>
@@ -1169,7 +1289,7 @@ export const App: React.FC = () => {
 
               {searchMode === 'around' ? (
                 <>
-                  <div className="search-input-row">
+                  <form className="search-input-row" onSubmit={(e) => void handleSearchSubmit(e)}>
                     <div className="search-field-wrap">
                       <Search size={16} className="search-icon" aria-hidden="true" />
                       <input
@@ -1177,13 +1297,17 @@ export const App: React.FC = () => {
                         placeholder="Ville ou code postal…"
                         aria-label="Rechercher une ville ou adresse en France"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => {
+                          selectedQueryRef.current = '';
+                          setSearchQuery(e.target.value);
+                        }}
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           className="search-clear-btn"
                           onClick={() => {
+                            selectedQueryRef.current = '';
                             setSearchQuery('');
                             setSuggestions([]);
                           }}
@@ -1199,7 +1323,12 @@ export const App: React.FC = () => {
                       className={`gps-pill-btn${
                         location.source === 'gps' && gpsStatus === 'active' ? ' active' : ''
                       }`}
-                      onClick={() => requestGps(false)}
+                      onClick={() => {
+                        selectedQueryRef.current = '';
+                        setSearchQuery('');
+                        setSuggestions([]);
+                        requestGps(false);
+                      }}
                       disabled={gpsStatus === 'locating'}
                       aria-label="Me géolocaliser en temps réel"
                       aria-pressed={location.source === 'gps' && gpsStatus === 'active'}
@@ -1217,7 +1346,7 @@ export const App: React.FC = () => {
                           : 'GPS'}
                       </span>
                     </button>
-                  </div>
+                  </form>
 
                   {(suggestions.length > 0 || isSearchingPlace) && (
                     <div className="autocomplete-dropdown" role="listbox" aria-label="Suggestions de lieux">
@@ -1230,19 +1359,7 @@ export const App: React.FC = () => {
                             type="button"
                             role="option"
                             className="autocomplete-item"
-                            onClick={() => {
-                              hasManualLocationRef.current = true;
-                              isExploringMapRef.current = false;
-                              updateLocation({
-                                lat: place.lat,
-                                lon: place.lon,
-                                label: place.city || place.label,
-                                source: 'search',
-                              });
-                              setRecenterTick((t) => t + 1);
-                              setSearchQuery('');
-                              setSuggestions([]);
-                            }}
+                            onClick={() => handleApplyPlace(place)}
                           >
                             <strong>{place.label}</strong>
                             {place.context && <span>{place.context}</span>}
@@ -1344,9 +1461,9 @@ export const App: React.FC = () => {
                     <div className="route-summary-bar">
                       <span>
                         🛣️ <strong>{activeRoute.start.label}</strong> →{' '}
-                        <strong>{activeRoute.end.label}</strong> · {activeRoute.distanceKm} km (~
-                        {Math.floor(activeRoute.durationMin / 60)}h
-                        {String(activeRoute.durationMin % 60).padStart(2, '0')})
+                        <strong>{activeRoute.end.label}</strong> ·{' '}
+                        {formatFrenchNumber(activeRoute.distanceKm, 1, 1)}&nbsp;km (~
+                        {formatDuration(activeRoute.durationMin)})
                       </span>
                       <button
                         type="button"
@@ -1409,8 +1526,8 @@ export const App: React.FC = () => {
                     updateFilters({ ...filters, sortBy: e.target.value as SortBy })
                   }
                 >
+                  <option value="total_cost">Tri : Prix + distance</option>
                   <option value="price">Tri : Prix €/kWh ↑</option>
-                  <option value="total_cost">Tri : Coût total (détour)</option>
                   {searchMode === 'route' && activeRoute && (
                     <option value="route_order">Tri : Ordre du trajet</option>
                   )}
@@ -1491,8 +1608,13 @@ export const App: React.FC = () => {
             <div className="results-toolbar">
               <div className="results-summary">
                 <strong>
-                  {visibleStations.length} station{visibleStations.length > 1 ? 's' : ''}
+                  {formatCount(visibleStations.length, 'station', 'stations')}
                 </strong>
+                {sectorStats.totalPoints > 0 && (
+                  <span className="summary-avg-muted">
+                    ({sectorStats.totalPoints}&nbsp;PDC)
+                  </span>
+                )}
                 {sectorStats.cheapest !== null && (
                   <span className="summary-price-highlight">
                     · dès <strong>{formatPriceKwh(sectorStats.cheapest, true)}</strong>
@@ -1500,14 +1622,23 @@ export const App: React.FC = () => {
                 )}
                 {sectorStats.knownAvailCount > 0 ? (
                   <span className="summary-avail-highlight">
-                    · <strong>{sectorStats.availableStationsCount} dispo</strong>
+                    · <strong>{sectorStats.availableStationsCount}&nbsp;dispo</strong>
                   </span>
                 ) : isLoadingAvailability && visibleStations.length > 0 ? (
                   <span className="summary-avg-muted">· Dispo…</span>
                 ) : null}
                 {sectorStats.average !== null && (
                   <span className="summary-avg-muted">
-                    (moy. {formatPriceKwh(sectorStats.average)})
+                    · moy. {formatPriceKwh(sectorStats.average)} ({sectorStats.pricedCount}&nbsp;tarifées)
+                  </span>
+                )}
+                {lastSyncAt && (
+                  <span className="summary-avg-muted">
+                    · MÀJ{' '}
+                    {lastSyncAt.toLocaleTimeString('fr-FR', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 )}
               </div>
@@ -1570,6 +1701,7 @@ export const App: React.FC = () => {
             {viewMode !== 'list' && (
               <StationMap
                 center={location}
+                radiusKm={filters.radiusKm}
                 userGpsPos={userGpsPos}
                 route={searchMode === 'route' ? activeRoute : null}
                 stations={visibleStations}
@@ -1624,25 +1756,43 @@ export const App: React.FC = () => {
                     </button>
                   </div>
                 ) : (
-                  visibleStations.map((station) => {
-                    const isCheapest =
-                      sectorStats.cheapest !== null &&
-                      station.resolvedPrice.pricePerKwh !== null &&
-                      Math.abs(station.resolvedPrice.pricePerKwh - sectorStats.cheapest) < 0.001;
-                    return (
-                      <StationCard
-                        key={station.id}
-                        station={station}
-                        vehicle={vehicle}
-                        isFavorite={favoriteIds.has(station.id)}
-                        isCheapest={isCheapest}
-                        isLoadingAvailability={isLoadingAvailability}
-                        sortBy={filters.sortBy}
-                        onSelect={(st) => setSelectedStationId(st.id)}
-                        onToggleFavorite={handleToggleFavorite}
-                      />
-                    );
-                  })
+                  <>
+                    {visibleStations.slice(0, visibleCount).map((station) => {
+                      const isCheapest =
+                        sectorStats.cheapest !== null &&
+                        station.resolvedPrice.pricePerKwh !== null &&
+                        Math.abs(station.resolvedPrice.pricePerKwh - sectorStats.cheapest) < 0.001;
+                      return (
+                        <StationCard
+                          key={station.id}
+                          station={station}
+                          vehicle={vehicle}
+                          isFavorite={favoriteIds.has(station.id)}
+                          isCheapest={isCheapest}
+                          isLoadingAvailability={isLoadingAvailability}
+                          sortBy={filters.sortBy}
+                          onSelect={(st) => setSelectedStationId(st.id)}
+                          onToggleFavorite={handleToggleFavorite}
+                        />
+                      );
+                    })}
+                    {visibleStations.length > visibleCount && (
+                      <div className="pagination-bar">
+                        <span className="pagination-meta">
+                          Affichées : {Math.min(visibleCount, visibleStations.length)} /{' '}
+                          {visibleStations.length}
+                        </span>
+                        <button
+                          type="button"
+                          className="secondary-btn pagination-more-btn"
+                          onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                        >
+                          Afficher{' '}
+                          {Math.min(PAGE_SIZE, visibleStations.length - visibleCount)} de plus
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
               </section>
             )}
@@ -1712,6 +1862,41 @@ export const App: React.FC = () => {
             onImportJson={handleImportJson}
           />
         )}
+        <footer className="app-sources-footer">
+          <span>
+            Sources :{' '}
+            <a
+              href="https://www.data.gouv.fr/fr/datasets/fichier-consolide-des-bornes-de-recharge-pour-vehicules-electriques/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              IRVE (data.gouv.fr)
+            </a>
+            {' · '}
+            <a
+              href="https://transport.data.gouv.fr/datasets/fichier-consolide-des-bornes-de-recharge-pour-vehicules-electriques-irve"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Dispo temps réel
+            </a>
+            {' · '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              OpenStreetMap
+            </a>
+          </span>
+          <button
+            type="button"
+            className="footer-about-btn"
+            onClick={() => setIsSettingsOpen(true)}
+          >
+            À propos &amp; contact
+          </button>
+        </footer>
       </main>
 
       {/* Fixed Bottom Tabbar (SportApp style) */}

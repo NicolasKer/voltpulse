@@ -7,6 +7,12 @@ import {
   estimateChargeSession,
   formatPriceKwh,
 } from '../utils/tariffParser';
+import {
+  formatDuration,
+  formatEur,
+  formatFrenchNumber,
+  round2,
+} from '../utils/textFormat';
 
 interface SimulatorViewProps {
   vehicle: VehicleProfile;
@@ -98,6 +104,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       EV_PRESETS.find((p) => p.id === presetId) ??
       customVehicles.find((p) => p.id === presetId);
     if (!preset) return;
+    setIsAddingVehicle(false);
+    setVehFormError(null);
     onUpdateVehicle({
       ...vehicle,
       name: preset.name,
@@ -162,8 +170,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             <strong>{vehicle.targetSoc}%</strong>
           </div>
           <div className="soc-energy-pill">
-            <strong>+{baseEst.energyKwh} kWh</strong>
-            <span>~+{baseEst.estimatedRangeKm} km</span>
+            <strong>+{formatFrenchNumber(baseEst.energyKwh)} kWh</strong>
+            <span>~+{baseEst.estimatedRangeKm}&nbsp;km</span>
           </div>
         </div>
 
@@ -233,19 +241,12 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             <span>Coût du plein partiel</span>
             <strong className="accent-emerald-txt">
               {baseEst.estimatedCostEur !== null
-                ? `${baseEst.estimatedCostEur.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })} €`
+                ? formatEur(baseEst.estimatedCostEur)
                 : '—'}
             </strong>
             <small>
-              Domicile ({formatPriceKwh(vehicle.homeTariffPerKwh, true)}) :{' '}
-              {baseEst.homeCostEur.toLocaleString('fr-FR', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}{' '}
-              €
+              Domicile ({formatPriceKwh(round2(vehicle.homeTariffPerKwh), true)}) :{' '}
+              {formatEur(baseEst.homeCostEur)}
             </small>
           </div>
         </div>
@@ -264,15 +265,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               <Sparkles size={16} aria-hidden="true" />
               <span>
                 Jusqu’à{' '}
-                <strong>
-                  {sectorLadder.maxSavingsEur.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  € économisés
-                </strong>{' '}
-                sur cette recharge ({baseEst.energyKwh} kWh) parmi les {sectorLadder.count} stations
-                tarifées !
+                <strong>{formatEur(sectorLadder.maxSavingsEur)} économisés</strong>{' '}
+                sur cette recharge ({formatFrenchNumber(baseEst.energyKwh)}&nbsp;kWh) parmi les{' '}
+                {sectorLadder.count}&nbsp;stations tarifées !
               </span>
             </div>
 
@@ -283,11 +278,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   {formatPriceKwh(sectorLadder.cheapest.resolvedPrice.pricePerKwh, true)}
                 </strong>
                 <div className="ladder-cost">
-                  {sectorLadder.cheapestEst.estimatedCostEur?.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
+                  {sectorLadder.cheapestEst.estimatedCostEur !== null
+                    ? formatEur(sectorLadder.cheapestEst.estimatedCostEur)
+                    : '—'}
                 </div>
                 <span className="ladder-brand">{sectorLadder.cheapest.brand}</span>
               </div>
@@ -298,11 +291,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   {formatPriceKwh(sectorLadder.medianStation.resolvedPrice.pricePerKwh, true)}
                 </strong>
                 <div className="ladder-cost">
-                  {sectorLadder.medianEst.estimatedCostEur?.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
+                  {sectorLadder.medianEst.estimatedCostEur !== null
+                    ? formatEur(sectorLadder.medianEst.estimatedCostEur)
+                    : '—'}
                 </div>
                 <span className="ladder-brand">{sectorLadder.medianStation.brand}</span>
               </div>
@@ -313,11 +304,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   {formatPriceKwh(sectorLadder.priciest.resolvedPrice.pricePerKwh, true)}
                 </strong>
                 <div className="ladder-cost">
-                  {sectorLadder.priciestEst.estimatedCostEur?.toLocaleString('fr-FR', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}{' '}
-                  €
+                  {sectorLadder.priciestEst.estimatedCostEur !== null
+                    ? formatEur(sectorLadder.priciestEst.estimatedCostEur)
+                    : '—'}
                 </div>
                 <span className="ladder-brand">{sectorLadder.priciest.brand}</span>
               </div>
@@ -331,6 +320,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   st.maxPowerKw,
                   vehicle
                 );
+                const distVal = st.roadDistanceKm ?? st.distanceKm;
                 return (
                   <button
                     key={st.id}
@@ -341,7 +331,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     <div className="top-cheap-info">
                       <strong>{st.name}</strong>
                       <span>
-                        {st.brand} · {Math.round(st.maxPowerKw)} kW · {st.distanceKm} km
+                        {st.brand} · {Math.round(st.maxPowerKw)}&nbsp;kW ·{' '}
+                        {formatFrenchNumber(distVal, 1, 1)}&nbsp;km
                       </span>
                     </div>
                     <div className="top-cheap-prices">
@@ -349,12 +340,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                         {formatPriceKwh(st.resolvedPrice.pricePerKwh, true)}
                       </span>
                       <small>
-                        ~
-                        {est.estimatedCostEur?.toLocaleString('fr-FR', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{' '}
-                        € · {est.estimatedMinutes} min
+                        {est.estimatedCostEur !== null
+                          ? `~${formatEur(est.estimatedCostEur)}`
+                          : '—'}{' '}
+                        · {formatDuration(est.estimatedMinutes)}
                       </small>
                     </div>
                   </button>
@@ -429,7 +418,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           </button>
         </div>
 
-        {isAddingVehicle && (
+        {isAddingVehicle ? (
           <form className="add-vehicle-form" onSubmit={handleSaveNewVehicle} noValidate>
             <div className="field-group">
               <label htmlFor="new-veh-name">Nom du modèle</label>
@@ -448,7 +437,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   id="new-veh-bat"
                   type="number"
                   inputMode="decimal"
-                  step="1"
+                  step="0.5"
                   value={newVehBattery}
                   onChange={(e) => setNewVehBattery(e.target.value)}
                 />
@@ -459,7 +448,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   id="new-veh-dc"
                   type="number"
                   inputMode="numeric"
-                  step="5"
+                  step="1"
                   value={newVehMaxDc}
                   onChange={(e) => setNewVehMaxDc(e.target.value)}
                 />
@@ -470,7 +459,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   id="new-veh-conso"
                   type="number"
                   inputMode="decimal"
-                  step="0.5"
+                  step="0.1"
                   value={newVehConso}
                   onChange={(e) => setNewVehConso(e.target.value)}
                 />
@@ -493,82 +482,84 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               </button>
             </div>
           </form>
+        ) : (
+          <div className="vehicle-fields-grid" key={vehicle.name}>
+            <div className="field-group">
+              <label htmlFor="veh-battery">Batterie utile (kWh)</label>
+              <input
+                id="veh-battery"
+                type="number"
+                min={10}
+                max={200}
+                step={0.5}
+                value={vehicle.batteryKwh}
+                onChange={(e) =>
+                  onUpdateVehicle({
+                    ...vehicle,
+                    batteryKwh: Math.max(10, Number(e.target.value) || 60),
+                  })
+                }
+              />
+            </div>
+            <div className="field-group">
+              <label htmlFor="veh-max-kw">
+                <Gauge size={13} aria-hidden="true" /> Pic DC (kW)
+              </label>
+              <input
+                id="veh-max-kw"
+                type="number"
+                min={7}
+                max={400}
+                step={1}
+                value={vehicle.maxDcKw}
+                onChange={(e) =>
+                  onUpdateVehicle({
+                    ...vehicle,
+                    maxDcKw: Math.max(7, Number(e.target.value) || 100),
+                  })
+                }
+              />
+            </div>
+            <div className="field-group">
+              <label htmlFor="veh-conso">Conso (kWh/100)</label>
+              <input
+                id="veh-conso"
+                type="number"
+                min={8}
+                max={40}
+                step={0.1}
+                value={vehicle.consumptionKwhPer100}
+                onChange={(e) =>
+                  onUpdateVehicle({
+                    ...vehicle,
+                    consumptionKwhPer100: Math.max(8, Number(e.target.value) || 16),
+                  })
+                }
+              />
+            </div>
+            <div className="field-group">
+              <label htmlFor="veh-home">
+                <Coins size={13} aria-hidden="true" /> Tarif maison (€/kWh)
+              </label>
+              <input
+                id="veh-home"
+                type="number"
+                min={0}
+                max={1}
+                step={0.01}
+                value={round2(vehicle.homeTariffPerKwh)}
+                onChange={(e) =>
+                  onUpdateVehicle({
+                    ...vehicle,
+                    homeTariffPerKwh: round2(
+                      Math.max(0, Number.parseFloat(e.target.value.replace(',', '.')) || 0.2)
+                    ),
+                  })
+                }
+              />
+            </div>
+          </div>
         )}
-
-        <div className="vehicle-fields-grid">
-          <div className="field-group">
-            <label htmlFor="veh-battery">Batterie utile (kWh)</label>
-            <input
-              id="veh-battery"
-              type="number"
-              min={15}
-              max={150}
-              step={1}
-              value={vehicle.batteryKwh}
-              onChange={(e) =>
-                onUpdateVehicle({
-                  ...vehicle,
-                  batteryKwh: Math.max(10, Number(e.target.value) || 60),
-                })
-              }
-            />
-          </div>
-          <div className="field-group">
-            <label htmlFor="veh-max-kw">
-              <Gauge size={13} aria-hidden="true" /> Pic DC (kW)
-            </label>
-            <input
-              id="veh-max-kw"
-              type="number"
-              min={11}
-              max={350}
-              step={5}
-              value={vehicle.maxDcKw}
-              onChange={(e) =>
-                onUpdateVehicle({
-                  ...vehicle,
-                  maxDcKw: Math.max(7, Number(e.target.value) || 100),
-                })
-              }
-            />
-          </div>
-          <div className="field-group">
-            <label htmlFor="veh-conso">Conso (kWh/100)</label>
-            <input
-              id="veh-conso"
-              type="number"
-              min={8}
-              max={35}
-              step={0.5}
-              value={vehicle.consumptionKwhPer100}
-              onChange={(e) =>
-                onUpdateVehicle({
-                  ...vehicle,
-                  consumptionKwhPer100: Math.max(8, Number(e.target.value) || 16),
-                })
-              }
-            />
-          </div>
-          <div className="field-group">
-            <label htmlFor="veh-home">
-              <Coins size={13} aria-hidden="true" /> Tarif maison (€/kWh)
-            </label>
-            <input
-              id="veh-home"
-              type="number"
-              min={0}
-              max={1}
-              step={0.01}
-              value={vehicle.homeTariffPerKwh}
-              onChange={(e) =>
-                onUpdateVehicle({
-                  ...vehicle,
-                  homeTariffPerKwh: Math.max(0, Number(e.target.value) || 0.2),
-                })
-              }
-            />
-          </div>
-        </div>
       </section>
 
       {/* Subscription Break-Even Comparison */}
@@ -619,20 +610,21 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     {be.isProfitable && (
                       <strong className="accent-emerald-txt">
                         {' '}
-                        (-
-                        {be.savingsPerChargeEur.toLocaleString('fr-FR', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{' '}
-                        €/rech.)
+                        (-{formatEur(be.savingsPerChargeEur)}/rech.)
                       </strong>
                     )}
                   </div>
                   {be.isProfitable && (
                     <div className="sub-detail-breakeven">
-                      Rentable dès <strong>{be.breakEvenKwh} kWh/mois</strong> (~
-                      {be.breakEvenCharges} rech.
-                      {be.breakEvenKm ? ` · ~${be.breakEvenKm} km` : ''})
+                      <div>
+                        Rentable dès <strong>{be.breakEvenKwh}&nbsp;kWh/mois</strong> (~
+                        {formatFrenchNumber(be.breakEvenCharges ?? 0)}&nbsp;rech.
+                        {be.breakEvenKm ? ` · ~${be.breakEvenKm}\u00A0km` : ''})
+                      </div>
+                      <small className="breakeven-formula">
+                        Calcul : {formatEur(plan.monthlyPriceEur)}&nbsp;÷&nbsp;
+                        {formatPriceKwh(be.savingsPerKwh, true)} économisés
+                      </small>
                     </div>
                   )}
                 </div>

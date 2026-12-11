@@ -114,6 +114,7 @@ select {
 input:focus-visible,
 select:focus-visible,
 button:focus-visible,
+summary:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--accent-emerald);
   outline-offset: 2px;
@@ -1052,6 +1053,13 @@ a:focus-visible {
 .station-card.is-avail-hs {
   border-color: rgba(244, 63, 94, 0.3);
   box-shadow: none;
+  opacity: 0.78;
+}
+
+.station-card.is-avail-full {
+  border-color: rgba(245, 158, 11, 0.28);
+  box-shadow: none;
+  opacity: 0.85;
 }
 
 .station-card-main {
@@ -1122,6 +1130,12 @@ a:focus-visible {
 .price-hero-badge.is-avail-hs {
   background: rgba(100, 116, 139, 0.16);
   border-color: rgba(244, 63, 94, 0.42);
+  color: #cbd5e1;
+}
+
+.price-hero-badge.is-avail-full {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(245, 158, 11, 0.42);
   color: #cbd5e1;
 }
 
@@ -2146,6 +2160,11 @@ dialog::backdrop {
   border-color: rgba(244, 63, 94, 0.42);
 }
 
+.detail-price-hero.is-avail-full {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(245, 158, 11, 0.42);
+}
+
 .detail-price-eyebrow {
   font-size: 0.72rem;
   text-transform: uppercase;
@@ -2636,7 +2655,8 @@ dialog::backdrop {
 
   .override-inputs-row,
   .log-amounts-grid,
-  .subs-grid {
+  .subs-grid,
+  .settings-prefs-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -3062,4 +3082,91 @@ dialog::backdrop {
   margin: 0.55rem 0 0;
   font-size: 0.78rem;
   color: #34d399;
+}
+
+/* ==================== PAGINATION, SOURCES FOOTER & BREAK-EVEN FORMULA ==================== */
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.25rem 0.25rem;
+}
+
+.pagination-meta {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.pagination-more-btn {
+  flex-shrink: 0;
+}
+
+.breakeven-formula {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.71rem;
+  color: var(--text-secondary);
+  opacity: 0.9;
+}
+
+.sources-links-list {
+  margin: 0.45rem 0;
+  padding-left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.sources-links-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--accent-cyan);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.sources-links-list a:hover {
+  text-decoration: underline;
+}
+
+.app-sources-footer {
+  margin-top: 1.25rem;
+  padding: 0.85rem 0.25rem 0.4rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.app-sources-footer a {
+  color: var(--accent-cyan);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.app-sources-footer a:hover {
+  text-decoration: underline;
+}
+
+.footer-about-btn {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.28rem 0.6rem;
+  color: var(--text-primary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.footer-about-btn:hover {
+  border-color: var(--accent-cyan);
 }
