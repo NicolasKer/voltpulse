@@ -150,7 +150,6 @@ export const App: React.FC = () => {
 
   // Dynamic availability state
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, PdcDynamicStatus>>({});
-  const [availabilityCheckedAt, setAvailabilityCheckedAt] = useState<number | null>(null);
   const [isLoadingAvailability, setIsLoadingAvailability] = useState<boolean>(false);
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState<number>(0);
   const bypassAvailCacheRef = useRef<boolean>(false);
@@ -729,7 +728,6 @@ export const App: React.FC = () => {
         );
         if (!active) return;
         setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
-        setAvailabilityCheckedAt(Date.now());
       } catch {
         // Fail silently: station list & pricing remain usable without dynamic feed
       } finally {
@@ -753,9 +751,13 @@ export const App: React.FC = () => {
           undefined,
           true
         );
+        const nextAvail = computeStationAvailability(station, fetched);
         setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
-        setAvailabilityCheckedAt(Date.now());
-        showToast('🔄 Disponibilité mise à jour');
+        if (nextAvail.knownCount === 0 && nextAvail.staleCount > 0) {
+          showToast('⚠️ Données opérateur trop anciennes (état non fiable)');
+        } else {
+          showToast('🔄 Disponibilité vérifiée');
+        }
       } catch {
         showToast('Impossible d’actualiser la disponibilité pour le moment.');
       }
@@ -1692,7 +1694,6 @@ export const App: React.FC = () => {
         activeSubscriptions={activeSubscriptions}
         isFavorite={selectedStation ? favoriteIds.has(selectedStation.id) : false}
         onClose={() => setSelectedStationId(null)}
-        availabilityCheckedAt={availabilityCheckedAt}
         onRefreshAvailability={handleRefreshStationAvailability}
         onToggleSubscription={handleToggleSubscription}
         onSaveOverride={handleSaveOverride}

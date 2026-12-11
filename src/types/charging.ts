@@ -30,6 +30,7 @@ export interface StationAvailability {
   occupiedCount: number;
   outOfServiceCount: number;
   knownCount: number;
+  staleCount: number;
   totalCount: number;
   latestTimestamp: string | null;
 }

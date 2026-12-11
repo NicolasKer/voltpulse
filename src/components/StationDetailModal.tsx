@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -34,7 +34,6 @@ interface StationDetailModalProps {
   activeSubscriptions: string[];
   isFavorite: boolean;
   onClose: () => void;
-  availabilityCheckedAt?: number | null;
   onRefreshAvailability?: (station: ChargingStation) => Promise<void>;
   onToggleSubscription: (planId: string) => void;
   onSaveOverride: (station: ChargingStation, pricePerKwh: number, note: string) => void;
@@ -51,7 +50,6 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   activeSubscriptions,
   isFavorite,
   onClose,
-  availabilityCheckedAt = null,
   onRefreshAvailability,
   onToggleSubscription,
   onSaveOverride,
@@ -63,9 +61,24 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   const [noteInput, setNoteInput] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isRefreshingAvail, setIsRefreshingAvail] = useState<boolean>(false);
+  const [justRefreshed, setJustRefreshed] = useState<boolean>(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const refreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setJustRefreshed(false);
+    if (refreshTimerRef.current !== null) {
+      window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
     if (!station) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => {
@@ -225,6 +238,11 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                     ? `Toutes les bornes occupées (0/${station.availability.totalCount})`
                     : 'Station signalée hors service'}
                 </span>
+              ) : station.availability && station.availability.staleCount > 0 ? (
+                <span className="avail-pill avail-stale">
+                  <span className="avail-pill-dot" aria-hidden="true" />
+                  État temps réel indisponible
+                </span>
               ) : (
                 <span className="tier-meta">Statut temps réel non publié par cet opérateur</span>
               )}
@@ -239,9 +257,18 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               disabled={isRefreshingAvail}
               onClick={async () => {
                 setIsRefreshingAvail(true);
+                setJustRefreshed(false);
                 await onRefreshAvailability(station);
                 setNowMs(Date.now());
                 setIsRefreshingAvail(false);
+                setJustRefreshed(true);
+                if (refreshTimerRef.current !== null) {
+                  window.clearTimeout(refreshTimerRef.current);
+                }
+                refreshTimerRef.current = window.setTimeout(() => {
+                  setJustRefreshed(false);
+                  refreshTimerRef.current = null;
+                }, 2200);
               }}
             >
               <RefreshCw
@@ -249,7 +276,13 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                 className={isRefreshingAvail ? 'spin' : ''}
                 aria-hidden="true"
               />
-              <span>Actualiser</span>
+              <span>
+                {isRefreshingAvail
+                  ? 'Actualisation…'
+                  : justRefreshed
+                  ? 'Actualisé ✓'
+                  : 'Actualiser'}
+              </span>
             </button>
           )}
         </div>
@@ -259,20 +292,32 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
             <span>
               {station.availability.availableCount} libre · {station.availability.occupiedCount} occupée ·{' '}
               {station.availability.outOfServiceCount} HS
+              {station.availability.staleCount > 0
+                ? ` · ${station.availability.staleCount} non fiable${
+                    station.availability.staleCount > 1 ? 's' : ''
+                  }`
+                : ''}
             </span>
             <span className="detail-avail-timestamps">
               <span>
-                MÀJ :{' '}
-                {formatRelativeTimestamp(
-                  availabilityCheckedAt !== null
-                    ? new Date(availabilityCheckedAt).toISOString()
-                    : station.availability.latestTimestamp,
-                  nowMs
-                )}
+                MÀJ opérateur :{' '}
+                {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}
               </span>
             </span>
           </div>
         )}
+
+        {station.availability &&
+          station.availability.knownCount === 0 &&
+          station.availability.staleCount > 0 && (
+            <div className="detail-avail-meta">
+              <span>
+                Données opérateur trop anciennes (dernière MÀJ :{' '}
+                {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}) — vérifiez
+                directement chez {station.brand || station.operator}.
+              </span>
+            </div>
+          )}
       </section>
 
       {/* Quick Specs */}

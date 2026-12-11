@@ -181,6 +181,11 @@ export const StationCard: React.FC<StationCardProps> = ({
                   ? `Complet (0/${availability.totalCount})`
                   : 'Hors service'}
               </span>
+            ) : availability && availability.staleCount > 0 ? (
+              <span className="avail-pill avail-stale">
+                <span className="avail-pill-dot" aria-hidden="true" />
+                État non fiable
+              </span>
             ) : isLoadingAvailability && station.pdcIds.length > 0 ? (
               <span className="avail-pill avail-loading">Dispo…</span>
             ) : null}

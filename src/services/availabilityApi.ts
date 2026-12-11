@@ -13,6 +13,7 @@ const DYNAMIC_IRVE_TABULAR_URL =
 
 const LIVE_SNAPSHOT_TTL_MS = 60 * 1000;
 const CACHE_TTL_MS = 90 * 1000;
+export const MAX_LIVE_STATUS_AGE_MS = 72 * 60 * 60 * 1000;
 const CHUNK_SIZE = 50;
 const MAX_PDCS_PER_SWEEP = 350;
 const MAX_CONCURRENCY = 4;
@@ -278,27 +279,57 @@ export async function fetchDynamicStatusesForPdcIds(
   return result;
 }
 
+export function isDynamicStatusStale(
+  dyn: PdcDynamicStatus,
+  nowMs = Date.now(),
+  maxAgeMs = MAX_LIVE_STATUS_AGE_MS
+): boolean {
+  if (dyn.classified === 'out_of_service' || dyn.classified === 'unknown') {
+    return false;
+  }
+  if (!dyn.horodatage) {
+    return true;
+  }
+  const ms = Date.parse(dyn.horodatage);
+  if (!Number.isFinite(ms)) {
+    return true;
+  }
+  return nowMs - ms > maxAgeMs;
+}
+
 export function computeStationAvailability(
   station: Pick<ChargingStation, 'pdcIds' | 'pointCount'>,
-  statusMap: Record<string, PdcDynamicStatus>
+  statusMap: Record<string, PdcDynamicStatus>,
+  nowMs = Date.now()
 ): StationAvailability {
   let availableCount = 0;
   let occupiedCount = 0;
   let outOfServiceCount = 0;
   let knownCount = 0;
-  let latestTimestamp: string | null = null;
-  let latestMs = -1;
+  let staleCount = 0;
+  let latestFreshTimestamp: string | null = null;
+  let latestFreshMs = -1;
+  let latestAnyTimestamp: string | null = null;
+  let latestAnyMs = -1;
 
   for (const id of station.pdcIds) {
     const dyn = statusMap[id];
     if (!dyn) continue;
 
-    if (dyn.horodatage) {
-      const ms = Date.parse(dyn.horodatage);
-      if (Number.isFinite(ms) && ms > latestMs) {
-        latestMs = ms;
-        latestTimestamp = dyn.horodatage;
-      }
+    const ms = dyn.horodatage ? Date.parse(dyn.horodatage) : NaN;
+    if (Number.isFinite(ms) && ms > latestAnyMs) {
+      latestAnyMs = ms;
+      latestAnyTimestamp = dyn.horodatage;
+    }
+
+    if (isDynamicStatusStale(dyn, nowMs)) {
+      staleCount += 1;
+      continue;
+    }
+
+    if (dyn.classified !== 'unknown' && Number.isFinite(ms) && ms > latestFreshMs) {
+      latestFreshMs = ms;
+      latestFreshTimestamp = dyn.horodatage;
     }
 
     if (dyn.classified === 'available') {
@@ -328,8 +359,9 @@ export function computeStationAvailability(
     occupiedCount,
     outOfServiceCount,
     knownCount,
+    staleCount,
     totalCount: Math.max(station.pointCount, station.pdcIds.length),
-    latestTimestamp,
+    latestTimestamp: latestFreshTimestamp ?? latestAnyTimestamp,
   };
 }
 
