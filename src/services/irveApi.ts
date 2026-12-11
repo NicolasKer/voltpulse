@@ -284,6 +284,20 @@ export function applyUserOverrides(
   return applyPricingLayers(stations, overrides, [], {});
 }
 
+function syncStationTiers(
+  tiers: PowerPriceTier[],
+  resolvedPrice: ResolvedPrice,
+  overwriteAll = false
+): PowerPriceTier[] {
+  if (tiers.length === 1) {
+    return [{ ...tiers[0], resolvedPrice }];
+  }
+  if (overwriteAll && tiers.length > 1) {
+    return tiers.map((t) => ({ ...t, resolvedPrice }));
+  }
+  return tiers;
+}
+
 export function applyPricingLayers(
   stations: ChargingStation[],
   overrides: Record<string, UserPriceOverride>,
@@ -295,18 +309,20 @@ export function applyPricingLayers(
     // 1. User verified override always wins
     const ov = overrides[st.id];
     if (ov) {
+      const nextPrice: ResolvedPrice = {
+        ...st.resolvedPrice,
+        pricePerKwh: ov.pricePerKwh,
+        source: 'user',
+        sourceLabel: 'Vérifié par toi',
+        tier: getPriceTier(ov.pricePerKwh, ov.pricePerKwh === 0),
+        detailNote: ov.note
+          ? `${ov.note} (noté le ${ov.updatedAt.slice(0, 10)})`
+          : `Prix relevé localement le ${ov.updatedAt.slice(0, 10)}`,
+      };
       return {
         ...st,
-        resolvedPrice: {
-          ...st.resolvedPrice,
-          pricePerKwh: ov.pricePerKwh,
-          source: 'user',
-          sourceLabel: 'Vérifié par toi',
-          tier: getPriceTier(ov.pricePerKwh, ov.pricePerKwh === 0),
-          detailNote: ov.note
-            ? `${ov.note} (noté le ${ov.updatedAt.slice(0, 10)})`
-            : `Prix relevé localement le ${ov.updatedAt.slice(0, 10)}`,
-        },
+        resolvedPrice: nextPrice,
+        tiers: syncStationTiers(st.tiers, nextPrice, true),
       };
     }
 
@@ -372,20 +388,22 @@ export function applyPricingLayers(
       effectiveSubPrice !== null &&
       (basePrice.pricePerKwh === null || effectiveSubPrice < basePrice.pricePerKwh)
     ) {
+      const nextPrice: ResolvedPrice = {
+        ...basePrice,
+        pricePerKwh: effectiveSubPrice,
+        source: 'subscription',
+        sourceLabel: `Abo ${sub.name.split(' ')[0]}`,
+        tier: getPriceTier(effectiveSubPrice),
+        detailNote: `${sub.note} (abonnement actif)`,
+        subscriptionPlanId: sub.id,
+        subscriptionMonthlyEur: sub.monthlyPriceEur,
+        subscriptionMonthlyLabel: sub.monthlyLabel,
+        publicPricePerKwh: basePrice.pricePerKwh ?? sub.referencePublicPerKwh,
+      };
       return {
         ...st,
-        resolvedPrice: {
-          ...basePrice,
-          pricePerKwh: effectiveSubPrice,
-          source: 'subscription',
-          sourceLabel: `Abo ${sub.name.split(' ')[0]}`,
-          tier: getPriceTier(effectiveSubPrice),
-          detailNote: `${sub.note} (abonnement actif)`,
-          subscriptionPlanId: sub.id,
-          subscriptionMonthlyEur: sub.monthlyPriceEur,
-          subscriptionMonthlyLabel: sub.monthlyLabel,
-          publicPricePerKwh: basePrice.pricePerKwh ?? sub.referencePublicPerKwh,
-        },
+        resolvedPrice: nextPrice,
+        tiers: syncStationTiers(st.tiers, nextPrice),
       };
     }
 
@@ -393,6 +411,7 @@ export function applyPricingLayers(
       return {
         ...st,
         resolvedPrice: basePrice,
+        tiers: syncStationTiers(st.tiers, basePrice),
       };
     }
 

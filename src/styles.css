@@ -601,6 +601,13 @@ a:focus-visible {
   color: var(--text-secondary);
 }
 
+.detail-avail-timestamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  justify-content: flex-end;
+}
+
 .autocomplete-dropdown {
   position: absolute;
   top: 48px;

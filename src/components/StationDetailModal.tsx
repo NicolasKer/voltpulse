@@ -34,6 +34,7 @@ interface StationDetailModalProps {
   activeSubscriptions: string[];
   isFavorite: boolean;
   onClose: () => void;
+  availabilityCheckedAt?: number | null;
   onRefreshAvailability?: (station: ChargingStation) => Promise<void>;
   onToggleSubscription: (planId: string) => void;
   onSaveOverride: (station: ChargingStation, pricePerKwh: number, note: string) => void;
@@ -50,6 +51,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   activeSubscriptions,
   isFavorite,
   onClose,
+  availabilityCheckedAt = null,
   onRefreshAvailability,
   onToggleSubscription,
   onSaveOverride,
@@ -61,6 +63,16 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   const [noteInput, setNoteInput] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isRefreshingAvail, setIsRefreshingAvail] = useState<boolean>(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!station) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [station]);
 
   useEffect(() => {
     if (!station) return;
@@ -228,6 +240,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               onClick={async () => {
                 setIsRefreshingAvail(true);
                 await onRefreshAvailability(station);
+                setNowMs(Date.now());
                 setIsRefreshingAvail(false);
               }}
             >
@@ -247,7 +260,20 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               {station.availability.availableCount} libre · {station.availability.occupiedCount} occupée ·{' '}
               {station.availability.outOfServiceCount} HS
             </span>
-            <span>MÀJ : {formatRelativeTimestamp(station.availability.latestTimestamp)}</span>
+            <span className="detail-avail-timestamps">
+              {availabilityCheckedAt !== null && (
+                <span>
+                  Vérifié :{' '}
+                  {formatRelativeTimestamp(
+                    new Date(availabilityCheckedAt).toISOString(),
+                    nowMs
+                  )}
+                </span>
+              )}
+              <span>
+                État borne : {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}
+              </span>
+            </span>
           </div>
         )}
       </section>
@@ -437,34 +463,32 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         );
       })()}
 
-      {/* Power Tiers at Station */}
-      {station.tiers.length > 0 && (
-        <section className="detail-card-box">
-          <h2 className="detail-subhead">Puissances &amp; tarifs détectés sur site</h2>
-          <ul className="tiers-list">
-            {station.tiers.map((tier, idx) => (
-              <li key={`${tier.powerKw}_${idx}`} className="tier-row">
-                <div>
-                  <strong>{tier.powerKw > 0 ? `${tier.powerKw} kW` : 'Puissance NC'}</strong>
-                  <span className="tier-meta">
-                    {' '}
-                    · {tier.pointCount} PDC · {tier.connectors.join('/') || 'Prise'}
-                  </span>
-                </div>
-                <span className={`tier-price-pill tier-${tier.resolvedPrice.tier}`}>
-                  {formatPriceKwh(tier.resolvedPrice.pricePerKwh, true)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Raw IRVE disclosure */}
-      {(station.rawTariff || station.tariffUrl || station.dateMaj) && (
+      {/* Technical specs, multi-power tiers & raw IRVE disclosure */}
+      {(station.tiers.length > 1 ||
+        station.rawTariff ||
+        station.tariffUrl ||
+        station.dateMaj) && (
         <details className="irve-raw-details">
-          <summary>Données brutes IRVE &amp; lien opérateur</summary>
+          <summary>Détails techniques, puissances &amp; données IRVE</summary>
           <div className="irve-raw-body">
+            {station.tiers.length > 1 && (
+              <ul className="tiers-list" style={{ marginBottom: '0.65rem' }}>
+                {station.tiers.map((tier, idx) => (
+                  <li key={`${tier.powerKw}_${idx}`} className="tier-row">
+                    <div>
+                      <strong>{tier.powerKw > 0 ? `${tier.powerKw} kW` : 'Puissance NC'}</strong>
+                      <span className="tier-meta">
+                        {' '}
+                        · {tier.pointCount} PDC · {tier.connectors.join('/') || 'Prise'}
+                      </span>
+                    </div>
+                    <span className={`tier-price-pill tier-${tier.resolvedPrice.tier}`}>
+                      {formatPriceKwh(tier.resolvedPrice.pricePerKwh, true)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {station.rawTariff && (
               <p>
                 <strong>Champ tarification :</strong> <code>{station.rawTariff}</code>
