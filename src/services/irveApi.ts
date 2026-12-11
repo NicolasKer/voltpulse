@@ -100,6 +100,14 @@ export function normalizeStationBrand(
   ) {
     return 'IZIVIA Fast';
   }
+  if (
+    pdcIds.some((id) => id.toUpperCase().startsWith('FRIEN')) ||
+    /iecharge/i.test(rawBrand) ||
+    /iecharge/i.test(operator) ||
+    /iecharge/i.test(name)
+  ) {
+    return 'IECharge';
+  }
   if (/^electra$/i.test(operator) || /^electra\b/i.test(rawBrand)) {
     return 'ELECTRA';
   }

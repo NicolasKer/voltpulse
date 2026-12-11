@@ -134,6 +134,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       station.availability.knownCount === 0 &&
       station.availability.staleCount > 0
   );
+  const isOutOfService = station.availability?.status === 'out_of_service';
 
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +165,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       <div
         className={`detail-price-hero tier-${resolvedPrice.tier}${
           isStaleAvailability ? ' is-avail-stale' : ''
-        }`}
+        }${isOutOfService ? ' is-avail-hs' : ''}`}
       >
         <div>
           <span className="detail-price-eyebrow">{resolvedPrice.sourceLabel}</span>
@@ -392,7 +393,12 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         </div>
         {detourEst.totalEffectiveEur !== null && detourEst.detourRoundTripKm > 0 && (
           <p className="detail-compare-line">
-            Détour A/R ({detourEst.detourRoundTripKm} km · +{detourEst.detourMinutes} min) :{' '}
+            Détour A/R (
+            {detourEst.detourRoundTripKm.toLocaleString('fr-FR', {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            })}{' '}
+            km · +{detourEst.detourMinutes} min) :{' '}
             <strong>
               +{detourEst.detourEnergyCostEur?.toLocaleString('fr-FR', {
                 minimumFractionDigits: 2,

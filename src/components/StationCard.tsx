@@ -92,26 +92,35 @@ export const StationCard: React.FC<StationCardProps> = ({
   const isStaleAvailability = Boolean(
     availability && availability.knownCount === 0 && availability.staleCount > 0
   );
+  const isOutOfService = availability?.status === 'out_of_service';
 
   return (
     <article
       className={`station-card tier-${resolvedPrice.tier}${
         isCheapest ? ' is-cheapest-card' : ''
-      }${isStaleAvailability ? ' is-avail-stale' : ''}`}
+      }${isStaleAvailability ? ' is-avail-stale' : ''}${
+        isOutOfService ? ' is-avail-hs' : ''
+      }`}
     >
       <div className="station-card-main" onClick={() => onSelect(station)}>
         <div
           className={`price-hero-badge tier-${resolvedPrice.tier}${
             isStaleAvailability ? ' is-avail-stale' : ''
-          }`}
+          }${isOutOfService ? ' is-avail-hs' : ''}`}
         >
-          {isStaleAvailability && (
+          {isOutOfService ? (
+            <span
+              className="price-stale-dot is-hs"
+              title="Station hors service"
+              aria-hidden="true"
+            />
+          ) : isStaleAvailability ? (
             <span
               className="price-stale-dot"
               title="État temps réel indisponible"
               aria-hidden="true"
             />
-          )}
+          ) : null}
           <div className="price-hero-val">
             {resolvedPrice.pricePerKwh === null
               ? '? €'
@@ -210,22 +219,14 @@ export const StationCard: React.FC<StationCardProps> = ({
                 {Math.round(station.maxPowerKw)} kW
               </span>
             )}
-            {station.connectors.map((c) => (
-              <span key={c} className="spec-chip">
-                {c}
+            {!(availability && availability.knownCount > 0) && (
+              <span className="spec-chip">
+                {station.pointCount} borne{station.pointCount > 1 ? 's' : ''}
               </span>
-            ))}
-            <span className="spec-chip">
-              {station.pointCount} borne{station.pointCount > 1 ? 's' : ''}
-            </span>
+            )}
             {station.paymentCb && (
               <span className="spec-chip cb-chip">
                 <CreditCard size={11} aria-hidden="true" /> CB
-              </span>
-            )}
-            {station.is247 && (
-              <span className="spec-chip">
-                <Clock size={11} aria-hidden="true" /> 24/7
               </span>
             )}
             {hourlyInfo?.activeSlot && (
@@ -247,8 +248,8 @@ export const StationCard: React.FC<StationCardProps> = ({
             {hintPlan && hintBreakeven && hintBreakeven.isProfitable && (
               <span className="spec-chip sub-hint-chip">
                 <Ticket size={11} aria-hidden="true" /> Abo {hintPlan.discountPercent ? '~' : ''}
-                {formatPriceKwh(hintBreakeven.effectiveSubPricePerKwh)} (
-                {hintPlan.monthlyLabel.replace('/mois', '/m')}) · ≥ {hintBreakeven.breakEvenKwh} kWh
+                {formatPriceKwh(hintBreakeven.effectiveSubPricePerKwh)} · ≥{' '}
+                {hintBreakeven.breakEvenKwh} kWh
               </span>
             )}
           </div>
@@ -264,7 +265,12 @@ export const StationCard: React.FC<StationCardProps> = ({
           {detourEst && detourEst.totalEffectiveEur !== null ? (
             <>
               <span className="sim-main-txt">
-                Total détour inclus ({detourEst.detourRoundTripKm} km A/R) :{' '}
+                Détour{' '}
+                {detourEst.detourRoundTripKm.toLocaleString('fr-FR', {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}{' '}
+                km A/R :{' '}
                 <strong>
                   ~
                   {detourEst.totalEffectiveEur.toLocaleString('fr-FR', {
@@ -282,7 +288,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           ) : sim.estimatedCostEur !== null ? (
             <>
               <span className="sim-main-txt">
-                ⚡ {vehicle.startSoc}%→{vehicle.targetSoc}% ({sim.energyKwh} kWh) :{' '}
+                ⚡ {sim.energyKwh} kWh :{' '}
                 <strong>
                   ~
                   {sim.estimatedCostEur.toLocaleString('fr-FR', {

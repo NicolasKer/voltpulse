@@ -118,7 +118,6 @@ export const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isTruncated, setIsTruncated] = useState<boolean>(false);
-  const [dataSourceLabel, setDataSourceLabel] = useState<string>('IRVE Live');
 
   // QualiCharge live OCPI tariff index
   const [ocpiIndex, setOcpiIndex] = useState<Record<string, OcpiTariffEvaluation>>({});
@@ -273,7 +272,6 @@ export const App: React.FC = () => {
               );
         setRawStations(res.stations);
         setIsTruncated(res.truncated);
-        setDataSourceLabel(res.fromCache ? 'Cache' : 'Live');
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setFetchError(
@@ -281,7 +279,6 @@ export const App: React.FC = () => {
             ? err.message
             : 'Impossible de joindre la base nationale IRVE.'
         );
-        setDataSourceLabel('Hors-ligne');
       } finally {
         setIsLoading(false);
       }
@@ -328,7 +325,6 @@ export const App: React.FC = () => {
         if (!active) return;
         setRawStations(res.stations);
         setIsTruncated(res.truncated);
-        setDataSourceLabel(res.fromCache ? 'Cache' : 'Live');
       } catch (err) {
         if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
         setFetchError(
@@ -336,7 +332,6 @@ export const App: React.FC = () => {
             ? err.message
             : 'Impossible de charger les bornes IRVE.'
         );
-        setDataSourceLabel('Hors-ligne');
       } finally {
         if (active) setIsLoading(false);
       }
@@ -1101,16 +1096,12 @@ export const App: React.FC = () => {
         </div>
 
         <div className="topbar-actions">
-          <span
-            className={`conn-badge${fetchError ? '' : ' live'}`}
-            title="Source des données IRVE"
-          >
-            <span className="status-dot" aria-hidden="true" />
-            <span>
-              <span className="conn-prefix">IRVE </span>
-              {isLoading ? 'Sync…' : dataSourceLabel}
+          {fetchError && (
+            <span className="conn-badge" title="Source des données IRVE">
+              <span className="status-dot" aria-hidden="true" />
+              <span>Hors-ligne</span>
             </span>
-          </span>
+          )}
           <button
             type="button"
             className="icon-ghost-btn"

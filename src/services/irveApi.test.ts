@@ -52,6 +52,9 @@ describe('normalizeStationBrand & IZIVIA Fast aggregation', () => {
       normalizeStationBrand('1075', 'DRIVECO', "McDonald's - Test", ['FRDRVE123'])
     ).toBe('DRIVECO');
     expect(
+      normalizeStationBrand('Vezin-le-Coquet', 'NW IECharge', 'Vezin-le-Coquet', ['FRIENE35353A1'])
+    ).toBe('IECharge');
+    expect(
       normalizeStationBrand('Electra Rennes - CC Grand Quartier', 'Electra', 'Electra Rennes - CC Grand Quartier', ['FRELCEWXMC'])
     ).toBe('ELECTRA');
   });
