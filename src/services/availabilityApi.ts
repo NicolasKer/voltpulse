@@ -5,9 +5,13 @@ import {
   StationAvailability,
 } from '../types/charging';
 
+const LIVE_DYNAMIC_CSV_URL =
+  'https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique';
+
 const DYNAMIC_IRVE_TABULAR_URL =
   'https://tabular-api.data.gouv.fr/api/resources/89185b1f-f958-4c5b-9282-399a66ecee97/data/';
 
+const LIVE_SNAPSHOT_TTL_MS = 60 * 1000;
 const CACHE_TTL_MS = 90 * 1000;
 const CHUNK_SIZE = 50;
 const MAX_PDCS_PER_SWEEP = 350;
@@ -19,6 +23,8 @@ interface CachedPdcEntry {
 }
 
 const dynamicCache = new Map<string, CachedPdcEntry>();
+let liveSnapshotCache: { ts: number; map: Map<string, PdcDynamicStatus> } | null = null;
+let inflightLivePromise: Promise<Map<string, PdcDynamicStatus>> | null = null;
 
 interface RawTabularDynamicRow {
   id_pdc_itinerance?: string | null;
@@ -49,6 +55,125 @@ export function normalizeIsoTimestamp(raw: string | null | undefined): string | 
   const iso = trimmed.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/, '$1T$2');
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? iso : null;
+}
+
+export function shouldReplaceDynamicStatus(
+  prev: PdcDynamicStatus | undefined,
+  next: PdcDynamicStatus
+): boolean {
+  if (!prev) return true;
+
+  const prevMs = prev.horodatage ? Date.parse(prev.horodatage) : NaN;
+  const nextMs = next.horodatage ? Date.parse(next.horodatage) : NaN;
+  const hasPrevMs = Number.isFinite(prevMs);
+  const hasNextMs = Number.isFinite(nextMs);
+
+  if (hasPrevMs && hasNextMs) {
+    if (nextMs !== prevMs) return nextMs > prevMs;
+    return next.classified !== 'unknown' && prev.classified === 'unknown';
+  }
+  if (hasNextMs) return true;
+  if (hasPrevMs) return false;
+  return next.classified !== 'unknown' && prev.classified === 'unknown';
+}
+
+function stripCsvField(raw: string | undefined): string {
+  if (!raw) return '';
+  let s = raw.trim();
+  if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+export function parseDynamicCsv(csvText: string): Map<string, PdcDynamicStatus> {
+  const map = new Map<string, PdcDynamicStatus>();
+  if (!csvText) return map;
+
+  const lines = csvText.split(/\r?\n/);
+  if (lines.length === 0) return map;
+
+  const headerParts = lines[0]
+    .replace(/^\uFEFF/, '')
+    .split(',')
+    .map((h) => stripCsvField(h).toLowerCase());
+  const idIdx = headerParts.indexOf('id_pdc_itinerance');
+  const etatIdx = headerParts.indexOf('etat_pdc');
+  const occIdx = headerParts.indexOf('occupation_pdc');
+  const tsIdx = headerParts.indexOf('horodatage');
+
+  const resolvedIdIdx = idIdx >= 0 ? idIdx : 0;
+  const resolvedEtatIdx = etatIdx >= 0 ? etatIdx : 1;
+  const resolvedOccIdx = occIdx >= 0 ? occIdx : 2;
+  const resolvedTsIdx = tsIdx >= 0 ? tsIdx : 3;
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+
+    const cols = line.split(',');
+    const idPdc = stripCsvField(cols[resolvedIdIdx]);
+    if (!idPdc) continue;
+
+    const etatPdc = stripCsvField(cols[resolvedEtatIdx]) || 'inconnu';
+    const occupationPdc = stripCsvField(cols[resolvedOccIdx]) || 'inconnu';
+    const rawTs = stripCsvField(cols[resolvedTsIdx]);
+
+    const entry: PdcDynamicStatus = {
+      idPdc,
+      etatPdc,
+      occupationPdc,
+      horodatage: normalizeIsoTimestamp(rawTs),
+      classified: classifyPdcStatus(etatPdc, occupationPdc),
+    };
+
+    if (shouldReplaceDynamicStatus(map.get(idPdc), entry)) {
+      map.set(idPdc, entry);
+    }
+  }
+
+  return map;
+}
+
+async function fetchLiveDynamicSnapshot(
+  signal?: AbortSignal,
+  bypassCache = false
+): Promise<Map<string, PdcDynamicStatus>> {
+  const now = Date.now();
+  if (
+    !bypassCache &&
+    liveSnapshotCache &&
+    now - liveSnapshotCache.ts < LIVE_SNAPSHOT_TTL_MS
+  ) {
+    return liveSnapshotCache.map;
+  }
+
+  if (!bypassCache && inflightLivePromise) {
+    return inflightLivePromise;
+  }
+
+  const reqPromise = (async () => {
+    const res = await fetch(LIVE_DYNAMIC_CSV_URL, { signal });
+    if (!res.ok) {
+      throw new Error(`Erreur flux dynamique IRVE (${res.status})`);
+    }
+    const csvText = await res.text();
+    const map = parseDynamicCsv(csvText);
+    liveSnapshotCache = { ts: Date.now(), map };
+    return map;
+  })();
+
+  if (!bypassCache) {
+    inflightLivePromise = reqPromise;
+  }
+
+  try {
+    return await reqPromise;
+  } finally {
+    if (inflightLivePromise === reqPromise) {
+      inflightLivePromise = null;
+    }
+  }
 }
 
 async function fetchDynamicChunk(
@@ -91,6 +216,24 @@ export async function fetchDynamicStatusesForPdcIds(
   const uniqueIds = Array.from(
     new Set(pdcIds.map((id) => id.trim()).filter((id) => id.length > 0))
   );
+  if (uniqueIds.length === 0) return {};
+
+  // Primary source: live national dynamic IRVE feed updated continuously (transport.data.gouv.fr)
+  try {
+    const snapshot = await fetchLiveDynamicSnapshot(signal, bypassCache);
+    const result: Record<string, PdcDynamicStatus> = {};
+    for (const id of uniqueIds) {
+      const entry = snapshot.get(id);
+      if (entry) result[id] = entry;
+    }
+    return result;
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+  }
+
+  // Fallback: chunked data.gouv.fr tabular API
   const now = Date.now();
   const result: Record<string, PdcDynamicStatus> = {};
   const toFetch: string[] = [];
@@ -124,8 +267,10 @@ export async function fetchDynamicStatusesForPdcIds(
     for (const outcome of settled) {
       if (outcome.status !== 'fulfilled') continue;
       for (const st of outcome.value) {
-        dynamicCache.set(st.idPdc, { ts: fetchedAt, status: st });
-        result[st.idPdc] = st;
+        if (shouldReplaceDynamicStatus(result[st.idPdc], st)) {
+          dynamicCache.set(st.idPdc, { ts: fetchedAt, status: st });
+          result[st.idPdc] = st;
+        }
       }
     }
   }

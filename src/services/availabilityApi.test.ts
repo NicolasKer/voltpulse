@@ -3,6 +3,8 @@ import {
   classifyPdcStatus,
   computeStationAvailability,
   formatRelativeTimestamp,
+  parseDynamicCsv,
+  shouldReplaceDynamicStatus,
 } from './availabilityApi';
 import { PdcDynamicStatus } from '../types/charging';
 
@@ -79,5 +81,46 @@ describe('formatRelativeTimestamp', () => {
     expect(formatRelativeTimestamp('2026-11-23 12:33:00+00:00', now)).toBe('il y a 12 min');
     expect(formatRelativeTimestamp('2026-11-23 10:45:00+00:00', now)).toBe('il y a 2 h');
     expect(formatRelativeTimestamp(null, now)).toBe('Horodatage inconnu');
+  });
+});
+
+describe('parseDynamicCsv & shouldReplaceDynamicStatus', () => {
+  it('parses CRLF rows, quoted empty trailing columns, and keeps newest duplicate row', () => {
+    const csv = [
+      'id_pdc_itinerance,etat_pdc,occupation_pdc,horodatage,etat_prise_type_2,etat_prise_type_combo_ccs,etat_prise_type_chademo,etat_prise_type_ef',
+      'FRTSLE0COU5G,en_service,libre,2026-12-11 01:06:46.734876+00:00,inconnu,inconnu,inconnu,inconnu',
+      'FRTSLE0COU3M,en_service,occupe,2026-12-11 01:14:23.307627+00:00,inconnu,inconnu,inconnu,inconnu',
+      'FRTSLE0COU5G,en_service,occupe,2025-11-25 22:10:32,"","","",""',
+      'FRTSLE0COU53,en_service,inconnu,2026-12-11 00:59:34+00:00,,,,',
+      'FRTSLE0COU53,en_service,libre,2026-12-11 01:18:00+00:00,,,,',
+    ].join('\r\n');
+
+    const map = parseDynamicCsv(csv);
+    expect(map.size).toBe(3);
+    // Older 2025 duplicate later in file must NOT overwrite fresh 2026 libre status
+    expect(map.get('FRTSLE0COU5G')?.classified).toBe('available');
+    expect(map.get('FRTSLE0COU5G')?.horodatage).toBe('2026-12-11T01:06:46.734876+00:00');
+    expect(map.get('FRTSLE0COU3M')?.classified).toBe('occupied');
+    // Newer row later in file MUST update earlier inconnu status
+    expect(map.get('FRTSLE0COU53')?.classified).toBe('available');
+  });
+
+  it('breaks timestamp ties in favor of known status over unknown', () => {
+    const unknownEntry: PdcDynamicStatus = {
+      idPdc: 'P1',
+      etatPdc: 'en_service',
+      occupationPdc: 'inconnu',
+      horodatage: '2026-12-11T01:00:00+00:00',
+      classified: 'unknown',
+    };
+    const knownEntry: PdcDynamicStatus = {
+      idPdc: 'P1',
+      etatPdc: 'en_service',
+      occupationPdc: 'libre',
+      horodatage: '2026-12-11T01:00:00+00:00',
+      classified: 'available',
+    };
+    expect(shouldReplaceDynamicStatus(unknownEntry, knownEntry)).toBe(true);
+    expect(shouldReplaceDynamicStatus(knownEntry, unknownEntry)).toBe(false);
   });
 });
