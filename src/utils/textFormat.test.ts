@@ -48,6 +48,10 @@ describe('cleanStationAddress & isPostalGeoPlausible', () => {
     expect(cleanStationAddress('1390 Tramoyes')).toBe('01390 Tramoyes');
     expect(cleanStationAddress('1390 Bressolles')).toBe('01390 Bressolles');
     expect(cleanStationAddress('1330 Ambérieux-en-Dombes')).toBe('01330 Ambérieux-en-Dombes');
+    expect(cleanStationAddress('1330 Amberieux en Dombes (01)')).toBe('01330 Ambérieux-en-Dombes (01)');
+    expect(cleanStationAddress('89 Rue du Marquis de Sallmard 1390 Tramoyes (01)')).toBe(
+      '89 Rue du Marquis de Sallmard 01390 Tramoyes (01)'
+    );
     expect(cleanStationAddress('30 Avenue de la Chaussairie 35131 35131 Chartres-de-Bretagne')).toBe(
       '30 Avenue de la Chaussairie 35131 Chartres-de-Bretagne'
     );

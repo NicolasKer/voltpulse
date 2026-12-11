@@ -189,12 +189,13 @@ function applyFrenchAccentsAndTypos(text: string): string {
     .replace(/\bPACE\b/g, 'Pacé')
     .replace(/\bVaulx[\s-]+en[\s-]+Velin\b/gi, 'Vaulx-en-Velin')
     .replace(/\bVaulx[\s-]+en[\s-]+Vexin\b/gi, 'Vaulx-en-Velin')
-    .replace(/\bVern[\s-]+sur[\s-]+Seich\b(?!e)/gi, 'Vern-sur-Seiche')
+    .replace(/\bAmberieux[\s-]+en[\s-]+Dombes\b/gi, 'Ambérieux-en-Dombes')
     .replace(/\bThorign[eé][\s-]+Fouillard\b/gi, 'Thorigné-Fouillard')
-    .replace(/\bLa[\s-]+Meziere\b/gi, 'La Mézière')
+    .replace(/\bLa[\s-]+Mezi[eè]re\b/gi, 'La Mézière')
     .replace(/\bAvenur\b/gi, 'Avenue')
-    .replace(/\bSaint[\s-]+Exupery\b/gi, 'Saint-Exupéry')
-    .replace(/\bVal\s+de\s+Soane\b/gi, 'Val de Saône')
+    .replace(/\bSaint[\s-]+Exup[eé]ry\b/gi, 'Saint-Exupéry')
+    .replace(/\bVal\s+de\s+So[aâ]ne\b/gi, 'Val de Saône')
+    .replace(/\bVern[\s-]+sur[\s-]+Seiche?\b/gi, 'Vern-sur-Seiche')
     .replace(/\bSaint[\s-]+Gr[eé]goire\b/gi, 'Saint-Grégoire')
     .replace(/\bSt[\s-]+Gr[eé]goire\b/gi, 'Saint-Grégoire')
     .replace(/\bGeveze\b/gi, 'Gévezé')
@@ -387,9 +388,9 @@ export function cleanStationAddress(
     ''
   );
 
-  // Restore missing leading 0 on 4-digit postal code before a commune name (Ain 01390/01330, etc.), never before Rue/Avenue/etc. or years
+  // Restore missing leading 0 on 4-digit postal code before a commune name (Ain 01390/01330, etc., including trailing "(01)"), never before Rue/Avenue/etc. or years
   s = s.replace(
-    /(^|,\s*|\s-\s*|\s)([1-9]\d{3})(\s+(?!(?:Rue|Av\.?|Avenue|Bd\.?|Boulevard|All\.?|All[ée]e|Esplanade|Imp\.?|Impasse|Pl\.?|Place|Ch\.?|Chemin|Rte\.?|Route|Cours|Quai|Passage|Voie|Mail|Square|Zone|ZAC|Parc|Parking|Centre|Lieu|Rond|Carrefour|Espace|B[aâ]timent|Immeuble|Bis|Ter|France|Cedex)\b)[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+(?:\s+(?:sur|en|de|du|des|la|le|les|l['’]|d['’]|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+)){0,3})(?=$|,)/gi,
+    /(^|,\s*|\s-\s*|\s)([1-9]\d{3})(\s+(?!(?:Rue|Av\.?|Avenue|Bd\.?|Boulevard|All\.?|All[ée]e|Esplanade|Imp\.?|Impasse|Pl\.?|Place|Ch\.?|Chemin|Rte\.?|Route|Cours|Quai|Passage|Voie|Mail|Square|Zone|ZAC|Parc|Parking|Centre|Lieu|Rond|Carrefour|Espace|B[aâ]timent|Immeuble|Bis|Ter|France|Cedex)\b)[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+(?:\s+(?:sur|en|de|du|des|la|le|les|l['’]|d['’]|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+)){0,4})(?=$|,|\s*\(\d{2,3}\))/gi,
     (match, sep: string, digits: string, after: string) => {
       if (sep === ' ' && /^(?:18|19|20)\d{2}$/.test(digits)) {
         return match;
