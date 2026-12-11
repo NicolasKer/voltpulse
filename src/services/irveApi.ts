@@ -56,7 +56,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v4_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v5_';
 
 interface CacheEntry {
   timestamp: number;
@@ -489,13 +489,11 @@ function buildWhereClause(
 
   // CRITICAL: ODRÉ stores mixed-case booleans ('true', 'True', 'TRUE', '1')
   if (powerMode === 'ccs50') {
-    clauses.push('puissance_nominale >= 50');
-    clauses.push("prise_type_combo_ccs in ('true','True','TRUE','1')");
+    clauses.push('puissance_nominale >= 24');
   } else if (powerMode === 'ccs150') {
     clauses.push('puissance_nominale >= 150');
-    clauses.push("prise_type_combo_ccs in ('true','True','TRUE','1')");
   } else if (powerMode === 'ac') {
-    clauses.push('puissance_nominale < 50');
+    clauses.push('puissance_nominale < 24');
     clauses.push("prise_type_2 in ('true','True','TRUE','1')");
   }
 
@@ -542,28 +540,28 @@ async function fetchDatagouvStaticRows(
   });
 
   if (powerMode === 'ccs50') {
-    params.set('puissance_nominale__greater', '49.9');
-    params.set('prise_type_combo_ccs__exact', 'true');
+    params.set('puissance_nominale__greater', '23.9');
   } else if (powerMode === 'ccs150') {
     params.set('puissance_nominale__greater', '149.9');
-    params.set('prise_type_combo_ccs__exact', 'true');
   } else if (powerMode === 'ac') {
-    params.set('puissance_nominale__less', '50');
+    params.set('puissance_nominale__less', '23.9');
     params.set('prise_type_2__exact', 'true');
   }
 
   const first = await fetchDatagouvStaticPage(params, 1, signal);
   const totalPages = Math.min(
-    4,
+    8,
     Math.max(1, Math.ceil((first.total || first.rows.length) / 200))
   );
 
   const rows: RawIrveRecord[] = [...first.rows];
-  if (totalPages > 1) {
-    const restPages: number[] = [];
-    for (let p = 2; p <= totalPages; p++) restPages.push(p);
+  for (let start = 2; start <= totalPages; start += 4) {
+    if (signal?.aborted) break;
+    const batchPages: number[] = [];
+    const end = Math.min(totalPages, start + 3);
+    for (let p = start; p <= end; p++) batchPages.push(p);
     const settled = await Promise.allSettled(
-      restPages.map((p) => fetchDatagouvStaticPage(params, p, signal))
+      batchPages.map((p) => fetchDatagouvStaticPage(params, p, signal))
     );
     for (const outcome of settled) {
       if (outcome.status === 'fulfilled') {
@@ -574,7 +572,7 @@ async function fetchDatagouvStaticRows(
 
   return {
     rows,
-    truncated: first.total > 800,
+    truncated: first.total > 1600,
   };
 }
 

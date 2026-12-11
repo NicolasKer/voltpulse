@@ -123,9 +123,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onUpdateFilters({ ...filters, powerMode: e.target.value as PowerMode })
               }
             >
-              <option value="ccs50">CCS Rapide (≥ 50 kW)</option>
+              <option value="ccs50">DC Rapide (≥ 24 kW)</option>
               <option value="ccs150">CCS Ultra (≥ 150 kW)</option>
-              <option value="ac">Type 2 AC (&lt; 50 kW)</option>
+              <option value="ac">Type 2 AC (≤ 22 kW)</option>
               <option value="all">Toutes prises</option>
             </select>
           </div>

@@ -75,6 +75,30 @@ describe('isRestrictedPrivateAccess', () => {
     ).toBe(false);
   });
 
+  it('recognizes Ouest Charge 47.2 kW DC station around Rennes with 0.55 €/kWh network tariff', () => {
+    const records: RawIrveRecord[] = [
+      {
+        id_station_itinerance: 'FRS35P35032001',
+        id_pdc_itinerance: 'FRS35E350320011',
+        nom_station: 'BOURGBARRE - Rue des sports',
+        nom_enseigne: 'Ouest Charge',
+        nom_operateur: 'Bouygues Energies & Services',
+        adresse_station: '1 Rue des sports, 35032 BOURGBARRE',
+        consolidated_latitude: 47.99483,
+        consolidated_longitude: -1.61395,
+        puissance_nominale: 47.2,
+        prise_type_combo_ccs: true,
+        condition_acces: 'Accès libre',
+      },
+    ];
+
+    const stations = aggregateIrveRecords(records, 48.1173, -1.6778, 15);
+    expect(stations).toHaveLength(1);
+    expect(stations[0].brand).toBe('Ouest Charge');
+    expect(stations[0].maxPowerKw).toBe(47.2);
+    expect(stations[0].resolvedPrice.pricePerKwh).toBe(0.55);
+  });
+
   it('filters genuinely private restricted stations without public payment', () => {
     expect(
       isRestrictedPrivateAccess({

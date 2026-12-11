@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { BatteryCharging, Car, Coins, Gauge, Sparkles, Ticket, TrendingDown } from 'lucide-react';
-import { EV_PRESETS, SUBSCRIPTION_PLANS } from '../data/networkTariffs';
+import { BatteryCharging, Car, Coins, Gauge, Plus, Sparkles, Ticket, TrendingDown, X } from 'lucide-react';
+import { EV_PRESETS, EvPreset, SUBSCRIPTION_PLANS } from '../data/networkTariffs';
 import { ChargingStation, VehicleProfile } from '../types/charging';
 import {
   computeSubscriptionBreakeven,
@@ -10,24 +10,36 @@ import {
 
 interface SimulatorViewProps {
   vehicle: VehicleProfile;
+  customVehicles: EvPreset[];
   stations: ChargingStation[];
   locationLabel: string;
   activeSubscriptions: string[];
   onUpdateVehicle: (next: VehicleProfile) => void;
+  onAddCustomVehicle: (preset: EvPreset) => void;
+  onDeleteCustomVehicle: (id: string) => void;
   onSelectStation: (station: ChargingStation) => void;
   onToggleSubscription: (planId: string) => void;
 }
 
 export const SimulatorView: React.FC<SimulatorViewProps> = ({
   vehicle,
+  customVehicles,
   stations,
   locationLabel,
   activeSubscriptions,
   onUpdateVehicle,
+  onAddCustomVehicle,
+  onDeleteCustomVehicle,
   onSelectStation,
   onToggleSubscription,
 }) => {
   const [customTariff, setCustomTariff] = useState<string>('0.45');
+  const [isAddingVehicle, setIsAddingVehicle] = useState<boolean>(false);
+  const [newVehName, setNewVehName] = useState<string>('');
+  const [newVehBattery, setNewVehBattery] = useState<string>('60');
+  const [newVehMaxDc, setNewVehMaxDc] = useState<string>('130');
+  const [newVehConso, setNewVehConso] = useState<string>('16.5');
+  const [vehFormError, setVehFormError] = useState<string | null>(null);
 
   const startProgress = `${vehicle.startSoc}%`;
   const targetProgress = `${vehicle.targetSoc}%`;
@@ -82,7 +94,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   }, [stations, vehicle]);
 
   const handleSelectPreset = (presetId: string) => {
-    const preset = EV_PRESETS.find((p) => p.id === presetId);
+    const preset =
+      EV_PRESETS.find((p) => p.id === presetId) ??
+      customVehicles.find((p) => p.id === presetId);
     if (!preset) return;
     onUpdateVehicle({
       ...vehicle,
@@ -91,6 +105,41 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       maxDcKw: preset.maxDcKw,
       consumptionKwhPer100: preset.consumptionKwhPer100,
     });
+  };
+
+  const handleSaveNewVehicle = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newVehName.trim();
+    const battery = Number.parseFloat(newVehBattery.replace(',', '.'));
+    const maxDc = Number.parseFloat(newVehMaxDc.replace(',', '.'));
+    const conso = Number.parseFloat(newVehConso.replace(',', '.'));
+    if (!trimmedName) {
+      setVehFormError('Indiquez le nom du véhicule.');
+      return;
+    }
+    if (!Number.isFinite(battery) || battery < 10 || battery > 200) {
+      setVehFormError('Capacité batterie attendue entre 10 et 200 kWh.');
+      return;
+    }
+    if (!Number.isFinite(maxDc) || maxDc < 7 || maxDc > 400) {
+      setVehFormError('Puissance DC max attendue entre 7 et 400 kW.');
+      return;
+    }
+    if (!Number.isFinite(conso) || conso < 8 || conso > 40) {
+      setVehFormError('Consommation attendue entre 8 et 40 kWh/100.');
+      return;
+    }
+
+    onAddCustomVehicle({
+      id: `veh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: `${trimmedName} (${Math.round(battery)} kWh)`,
+      batteryKwh: Math.round(battery * 10) / 10,
+      maxDcKw: Math.round(maxDc),
+      consumptionKwhPer100: Math.round(conso * 10) / 10,
+    });
+    setNewVehName('');
+    setVehFormError(null);
+    setIsAddingVehicle(false);
   };
 
   return (
@@ -341,7 +390,110 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               </button>
             );
           })}
+          {customVehicles.map((preset) => {
+            const active = vehicle.name === preset.name;
+            return (
+              <span
+                key={preset.id}
+                className={`custom-vehicle-chip-wrap${active ? ' active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="swap-chip-btn"
+                  onClick={() => handleSelectPreset(preset.id)}
+                >
+                  {preset.name.split(' (')[0]}
+                </button>
+                <button
+                  type="button"
+                  className="custom-vehicle-del-btn"
+                  aria-label={`Supprimer ${preset.name}`}
+                  onClick={() => onDeleteCustomVehicle(preset.id)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </span>
+            );
+          })}
+          <button
+            type="button"
+            className="swap-chip-btn add-vehicle-chip"
+            aria-expanded={isAddingVehicle}
+            onClick={() => {
+              setIsAddingVehicle((prev) => !prev);
+              setVehFormError(null);
+            }}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Ajouter un véhicule</span>
+          </button>
         </div>
+
+        {isAddingVehicle && (
+          <form className="add-vehicle-form" onSubmit={handleSaveNewVehicle} noValidate>
+            <div className="field-group">
+              <label htmlFor="new-veh-name">Nom du modèle</label>
+              <input
+                id="new-veh-name"
+                type="text"
+                placeholder="Ex. BYD Dolphin, Volvo EX30…"
+                value={newVehName}
+                onChange={(e) => setNewVehName(e.target.value)}
+              />
+            </div>
+            <div className="vehicle-fields-grid">
+              <div className="field-group">
+                <label htmlFor="new-veh-bat">Batterie (kWh)</label>
+                <input
+                  id="new-veh-bat"
+                  type="number"
+                  inputMode="decimal"
+                  step="1"
+                  value={newVehBattery}
+                  onChange={(e) => setNewVehBattery(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="new-veh-dc">Pic DC (kW)</label>
+                <input
+                  id="new-veh-dc"
+                  type="number"
+                  inputMode="numeric"
+                  step="5"
+                  value={newVehMaxDc}
+                  onChange={(e) => setNewVehMaxDc(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="new-veh-conso">Conso (kWh/100)</label>
+                <input
+                  id="new-veh-conso"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  value={newVehConso}
+                  onChange={(e) => setNewVehConso(e.target.value)}
+                />
+              </div>
+            </div>
+            {vehFormError && <p className="field-error-text">{vehFormError}</p>}
+            <div className="add-vehicle-actions">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  setIsAddingVehicle(false);
+                  setVehFormError(null);
+                }}
+              >
+                Annuler
+              </button>
+              <button type="submit" className="primary-btn-sm">
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="vehicle-fields-grid">
           <div className="field-group">

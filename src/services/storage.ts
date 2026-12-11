@@ -1,4 +1,4 @@
-import { DEFAULT_VEHICLE_PROFILE } from '../data/networkTariffs';
+import { DEFAULT_VEHICLE_PROFILE, EvPreset } from '../data/networkTariffs';
 import {
   ChargeLogEntry,
   FavoriteStation,
@@ -10,6 +10,7 @@ import {
 
 const KEYS = {
   vehicle: 'voltpulse_v1_vehicle',
+  customVehicles: 'voltpulse_v1_custom_vehicles',
   overrides: 'voltpulse_v1_overrides',
   favorites: 'voltpulse_v1_favorites',
   logs: 'voltpulse_v1_logs',
@@ -60,6 +61,15 @@ export function loadVehicleProfile(): VehicleProfile {
 
 export function saveVehicleProfile(profile: VehicleProfile): void {
   writeJson(KEYS.vehicle, profile);
+}
+
+export function loadCustomVehicles(): EvPreset[] {
+  const list = readJson<EvPreset[]>(KEYS.customVehicles, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveCustomVehicles(list: EvPreset[]): void {
+  writeJson(KEYS.customVehicles, list);
 }
 
 export function loadPriceOverrides(): Record<string, UserPriceOverride> {
@@ -135,6 +145,7 @@ export interface VoltPulseBackup {
   version: 1;
   exportedAt: string;
   vehicle: VehicleProfile;
+  customVehicles?: EvPreset[];
   overrides: Record<string, UserPriceOverride>;
   favorites: FavoriteStation[];
   logs: ChargeLogEntry[];
@@ -146,6 +157,7 @@ export function exportAllDataJson(): string {
     version: 1,
     exportedAt: new Date().toISOString(),
     vehicle: loadVehicleProfile(),
+    customVehicles: loadCustomVehicles(),
     overrides: loadPriceOverrides(),
     favorites: loadFavorites(),
     logs: loadChargeLogs(),
@@ -160,6 +172,7 @@ export function importAllDataJson(jsonStr: string): VoltPulseBackup {
     throw new Error('Fichier JSON invalide.');
   }
   const vehicle = { ...DEFAULT_VEHICLE_PROFILE, ...(parsed.vehicle || {}) };
+  const customVehicles = Array.isArray(parsed.customVehicles) ? parsed.customVehicles : [];
   const overrides =
     parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {};
   const favorites = Array.isArray(parsed.favorites) ? parsed.favorites : [];
@@ -167,6 +180,7 @@ export function importAllDataJson(jsonStr: string): VoltPulseBackup {
   const subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
 
   saveVehicleProfile(vehicle);
+  saveCustomVehicles(customVehicles);
   savePriceOverrides(overrides);
   saveFavorites(favorites);
   saveChargeLogs(logs);
@@ -176,6 +190,7 @@ export function importAllDataJson(jsonStr: string): VoltPulseBackup {
     version: 1,
     exportedAt: parsed.exportedAt || new Date().toISOString(),
     vehicle,
+    customVehicles,
     overrides,
     favorites,
     logs,

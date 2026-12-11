@@ -44,7 +44,6 @@ import { fetchOcpiTariffIndex } from './services/ocpiTariffApi';
 import { fetchDrivingRoute } from './services/routeApi';
 import {
   GeocodedPlace,
-  QUICK_CITIES,
   reverseGeocodeFrenchPlace,
   searchFrenchPlaces,
 } from './services/geocoderApi';
@@ -54,6 +53,7 @@ import {
   importAllDataJson,
   loadActiveSubscriptions,
   loadChargeLogs,
+  loadCustomVehicles,
   loadFavorites,
   loadLastLocation,
   loadPriceOverrides,
@@ -62,12 +62,14 @@ import {
   resetAllLocalData,
   saveActiveSubscriptions,
   saveChargeLogs,
+  saveCustomVehicles,
   saveFavorites,
   saveLastLocation,
   savePriceOverrides,
   saveSearchFilters,
   saveVehicleProfile,
 } from './services/storage';
+import { EvPreset } from './data/networkTariffs';
 import {
   estimateTotalCostWithDetour,
   formatPriceKwh,
@@ -94,6 +96,9 @@ export const App: React.FC = () => {
   const [location, setLocation] = useState<GeoLocation>(() => loadLastLocation());
   const [filters, setFilters] = useState<SearchFilters>(() => loadSearchFilters());
   const [vehicle, setVehicle] = useState<VehicleProfile>(() => loadVehicleProfile());
+  const [customVehicles, setCustomVehicles] = useState<EvPreset[]>(() =>
+    loadCustomVehicles()
+  );
   const [overrides, setOverrides] = useState<Record<string, UserPriceOverride>>(() =>
     loadPriceOverrides()
   );
@@ -404,6 +409,31 @@ export const App: React.FC = () => {
   const updateVehicle = (next: VehicleProfile) => {
     setVehicle(next);
     saveVehicleProfile(next);
+  };
+
+  const handleAddCustomVehicle = (preset: EvPreset) => {
+    setCustomVehicles((prev) => {
+      const next = [...prev, preset];
+      saveCustomVehicles(next);
+      return next;
+    });
+    updateVehicle({
+      ...vehicle,
+      name: preset.name,
+      batteryKwh: preset.batteryKwh,
+      maxDcKw: preset.maxDcKw,
+      consumptionKwhPer100: preset.consumptionKwhPer100,
+    });
+    showToast(`🚗 Véhicule ajouté : ${preset.name.split(' (')[0]}`);
+  };
+
+  const handleDeleteCustomVehicle = (id: string) => {
+    setCustomVehicles((prev) => {
+      const next = prev.filter((v) => v.id !== id);
+      saveCustomVehicles(next);
+      return next;
+    });
+    showToast('Véhicule supprimé');
   };
 
   const handleToggleSubscription = (planId: string) => {
@@ -955,6 +985,7 @@ export const App: React.FC = () => {
     try {
       const restored = importAllDataJson(text);
       setVehicle(restored.vehicle);
+      setCustomVehicles(restored.customVehicles || []);
       setOverrides(restored.overrides);
       setFavorites(restored.favorites);
       setLogs(restored.logs);
@@ -968,6 +999,7 @@ export const App: React.FC = () => {
   const handleResetAll = () => {
     resetAllLocalData();
     setVehicle(loadVehicleProfile());
+    setCustomVehicles([]);
     setOverrides({});
     setFavorites([]);
     setLogs([]);
@@ -1155,27 +1187,6 @@ export const App: React.FC = () => {
                       )}
                     </div>
                   )}
-
-                  <div className="quick-cities-rail" aria-label="Villes rapides">
-                    {QUICK_CITIES.map((city) => {
-                      const active = location.source !== 'gps' && location.label === city.label;
-                      return (
-                        <button
-                          key={city.label}
-                          type="button"
-                          className={`city-chip${active ? ' active' : ''}`}
-                          onClick={() => {
-                            hasManualLocationRef.current = true;
-                            isExploringMapRef.current = false;
-                            updateLocation(city);
-                            setRecenterTick((t) => t + 1);
-                          }}
-                        >
-                          {city.label}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </>
               ) : (
                 <div className="route-form-card">
@@ -1291,7 +1302,7 @@ export const App: React.FC = () => {
               <div className="power-pills-row">
                 {(
                   [
-                    { id: 'ccs50', label: 'CCS ≥ 50 kW' },
+                    { id: 'ccs50', label: 'Rapide ≥ 24 kW' },
                     { id: 'ccs150', label: 'Ultra ≥ 150 kW' },
                     { id: 'ac', label: 'Type 2 AC' },
                     { id: 'all', label: 'Toutes' },
@@ -1470,7 +1481,7 @@ export const App: React.FC = () => {
 
             {isTruncated && (
               <p className="truncated-hint">
-                Zone très dense : les 800 premiers points de charge du secteur sont affichés. Zoomez ou réduisez le rayon.
+                Zone très dense : les 1 600 premiers points de charge du secteur sont affichés. Zoomez ou réduisez le rayon.
               </p>
             )}
 
@@ -1577,10 +1588,13 @@ export const App: React.FC = () => {
         {activeTab === 'simulator' && (
           <SimulatorView
             vehicle={vehicle}
+            customVehicles={customVehicles}
             stations={visibleStations}
             locationLabel={location.label}
             activeSubscriptions={activeSubscriptions}
             onUpdateVehicle={updateVehicle}
+            onAddCustomVehicle={handleAddCustomVehicle}
+            onDeleteCustomVehicle={handleDeleteCustomVehicle}
             onSelectStation={(st) => setSelectedStationId(st.id)}
             onToggleSubscription={handleToggleSubscription}
           />

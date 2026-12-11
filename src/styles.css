@@ -601,13 +601,6 @@ a:focus-visible {
   color: var(--text-secondary);
 }
 
-.detail-avail-timestamps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem 0.75rem;
-  justify-content: flex-end;
-}
-
 .autocomplete-dropdown {
   position: absolute;
   top: 48px;
@@ -1544,6 +1537,74 @@ a:focus-visible {
   background: rgba(6, 182, 212, 0.2);
   border-color: var(--accent-cyan);
   color: #67e8f9;
+}
+
+.custom-vehicle-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.custom-vehicle-chip-wrap.active {
+  background: rgba(6, 182, 212, 0.2);
+  border-color: var(--accent-cyan);
+}
+
+.custom-vehicle-chip-wrap .swap-chip-btn {
+  border: none;
+  background: transparent;
+  padding-right: 0.4rem;
+}
+
+.custom-vehicle-chip-wrap.active .swap-chip-btn {
+  color: #67e8f9;
+}
+
+.custom-vehicle-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 36px;
+  padding: 0 0.35rem;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.custom-vehicle-del-btn:hover {
+  color: #fda4af;
+}
+
+.swap-chip-btn.add-vehicle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-style: dashed;
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.add-vehicle-form {
+  margin-bottom: 0.85rem;
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.add-vehicle-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .vehicle-fields-grid {

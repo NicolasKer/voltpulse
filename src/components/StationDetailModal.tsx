@@ -261,17 +261,14 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               {station.availability.outOfServiceCount} HS
             </span>
             <span className="detail-avail-timestamps">
-              {availabilityCheckedAt !== null && (
-                <span>
-                  Vérifié :{' '}
-                  {formatRelativeTimestamp(
-                    new Date(availabilityCheckedAt).toISOString(),
-                    nowMs
-                  )}
-                </span>
-              )}
               <span>
-                État borne : {formatRelativeTimestamp(station.availability.latestTimestamp, nowMs)}
+                MÀJ :{' '}
+                {formatRelativeTimestamp(
+                  availabilityCheckedAt !== null
+                    ? new Date(availabilityCheckedAt).toISOString()
+                    : station.availability.latestTimestamp,
+                  nowMs
+                )}
               </span>
             </span>
           </div>
