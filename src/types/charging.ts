@@ -104,6 +104,8 @@ export interface ChargingStation {
   lat: number;
   lon: number;
   distanceKm: number;
+  roadDistanceKm?: number;
+  roadDurationMin?: number;
   pointCount: number;
   maxPowerKw: number;
   minPowerKw: number;

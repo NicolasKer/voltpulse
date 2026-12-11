@@ -34,6 +34,7 @@ import {
   applyPricingLayers,
   fetchStationsAlongRoute,
   fetchStationsAround,
+  haversineKm,
   isRestrictedPrivateAccess,
 } from './services/irveApi';
 import {
@@ -41,7 +42,12 @@ import {
   fetchDynamicStatusesForPdcIds,
 } from './services/availabilityApi';
 import { fetchOcpiTariffIndex } from './services/ocpiTariffApi';
-import { fetchDrivingRoute } from './services/routeApi';
+import {
+  fetchDrivingDistancesToStations,
+  fetchDrivingRoute,
+  resolveDistanceOrigin,
+  RoadDistanceEstimate,
+} from './services/routeApi';
 import {
   GeocodedPlace,
   reverseGeocodeFrenchPlace,
@@ -153,6 +159,17 @@ export const App: React.FC = () => {
   const [isLoadingAvailability, setIsLoadingAvailability] = useState<boolean>(false);
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState<number>(0);
   const bypassAvailCacheRef = useRef<boolean>(false);
+
+  // Real driving road distances & durations anchored to user GPS when nearby
+  const distanceOrigin = useMemo(
+    () => resolveDistanceOrigin(location, userGpsPos),
+    [location, userGpsPos]
+  );
+  const originKey = `${distanceOrigin.lat.toFixed(4)},${distanceOrigin.lon.toFixed(4)}`;
+  const [roadDistanceState, setRoadDistanceState] = useState<{
+    originKey: string;
+    entries: Record<string, RoadDistanceEstimate>;
+  }>({ originKey: '', entries: {} });
 
   // Modals & Selection
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
@@ -765,7 +782,42 @@ export const App: React.FC = () => {
     [showToast]
   );
 
-  // Apply user price overrides + active subscriptions + OCPI + live dynamic availability + client filters + sorting
+  // Real driving distances from origin (GPS if active nearby, else searched center) via OSRM Table API
+  useEffect(() => {
+    if (searchMode !== 'around' || rawStations.length === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    const ordered = [...rawStations].sort(
+      (a, b) =>
+        haversineKm(distanceOrigin.lat, distanceOrigin.lon, a.lat, a.lon) -
+        haversineKm(distanceOrigin.lat, distanceOrigin.lon, b.lat, b.lon)
+    );
+
+    const run = async () => {
+      try {
+        const fetched = await fetchDrivingDistancesToStations(
+          distanceOrigin,
+          ordered,
+          controller.signal
+        );
+        if (!active) return;
+        setRoadDistanceState({ originKey, entries: fetched });
+      } catch {
+        // Fallback silently to Haversine straight-line distanceKm
+      }
+    };
+
+    void run();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [rawStations, searchMode, distanceOrigin.lat, distanceOrigin.lon, originKey]);
+
+  // Apply user price overrides + active subscriptions + OCPI + live dynamic availability + road distances + client filters + sorting
   const stationsEnriched = useMemo(() => {
     void minuteTick;
     const withPricing = applyPricingLayers(
@@ -775,11 +827,27 @@ export const App: React.FC = () => {
       ocpiIndex,
       new Date()
     );
-    return withPricing.map((st) => ({
-      ...st,
-      availability: computeStationAvailability(st, availabilityMap),
-    }));
-  }, [rawStations, overrides, activeSubscriptions, ocpiIndex, availabilityMap, minuteTick]);
+    const hasRoadMap = searchMode === 'around' && roadDistanceState.originKey === originKey;
+    return withPricing.map((st) => {
+      const road = hasRoadMap ? roadDistanceState.entries[st.id] : undefined;
+      return {
+        ...st,
+        roadDistanceKm: road?.distanceKm,
+        roadDurationMin: road?.durationMin,
+        availability: computeStationAvailability(st, availabilityMap),
+      };
+    });
+  }, [
+    rawStations,
+    overrides,
+    activeSubscriptions,
+    ocpiIndex,
+    availabilityMap,
+    minuteTick,
+    searchMode,
+    roadDistanceState,
+    originKey,
+  ]);
 
   const visibleStations = useMemo(() => {
     const isRouteActive = searchMode === 'route' && Boolean(activeRoute);
@@ -812,6 +880,9 @@ export const App: React.FC = () => {
       }
     }
 
+    const effectiveDist = (st: ChargingStation) =>
+      st.routeDetourKm ?? st.roadDistanceKm ?? st.distanceKm;
+
     filtered.sort((a, b) => {
       if (filters.sortBy === 'price') {
         const pa = a.resolvedPrice.pricePerKwh;
@@ -819,7 +890,7 @@ export const App: React.FC = () => {
         if (pa !== null && pb !== null && pa !== pb) return pa - pb;
         if (pa !== null && pb === null) return -1;
         if (pa === null && pb !== null) return 1;
-        return (a.routeDetourKm ?? a.distanceKm) - (b.routeDetourKm ?? b.distanceKm);
+        return effectiveDist(a) - effectiveDist(b);
       }
       if (filters.sortBy === 'total_cost') {
         const ta = totalCostCache.get(a.id) ?? null;
@@ -827,16 +898,16 @@ export const App: React.FC = () => {
         if (ta !== null && tb !== null && ta !== tb) return ta - tb;
         if (ta !== null && tb === null) return -1;
         if (ta === null && tb !== null) return 1;
-        return (a.routeDetourKm ?? a.distanceKm) - (b.routeDetourKm ?? b.distanceKm);
+        return effectiveDist(a) - effectiveDist(b);
       }
       if (filters.sortBy === 'route_order') {
-        return (a.alongRouteKm ?? a.distanceKm) - (b.alongRouteKm ?? b.distanceKm);
+        return (a.alongRouteKm ?? effectiveDist(a)) - (b.alongRouteKm ?? effectiveDist(b));
       }
       if (filters.sortBy === 'power') {
         if (b.maxPowerKw !== a.maxPowerKw) return b.maxPowerKw - a.maxPowerKw;
-        return (a.routeDetourKm ?? a.distanceKm) - (b.routeDetourKm ?? b.distanceKm);
+        return effectiveDist(a) - effectiveDist(b);
       }
-      return (a.routeDetourKm ?? a.distanceKm) - (b.routeDetourKm ?? b.distanceKm);
+      return effectiveDist(a) - effectiveDist(b);
     });
 
     return filtered;

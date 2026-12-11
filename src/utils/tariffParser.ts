@@ -415,16 +415,25 @@ export interface DetourCostEstimate {
 }
 
 export function estimateTotalCostWithDetour(
-  station: Pick<ChargingStation, 'distanceKm' | 'routeDetourKm' | 'maxPowerKw' | 'resolvedPrice'>,
+  station: Pick<
+    ChargingStation,
+    'distanceKm' | 'roadDistanceKm' | 'roadDurationMin' | 'routeDetourKm' | 'maxPowerKw' | 'resolvedPrice'
+  >,
   vehicle: VehicleProfile
 ): DetourCostEstimate {
   const unitPrice = station.resolvedPrice.pricePerKwh;
   const chargeEst = estimateChargeSession(unitPrice, station.maxPowerKw, vehicle);
-  const detourOneWayKm = Math.max(0, station.routeDetourKm ?? station.distanceKm);
+  const detourOneWayKm = Math.max(
+    0,
+    station.routeDetourKm ?? station.roadDistanceKm ?? station.distanceKm
+  );
   const detourRoundTripKm = Math.round(detourOneWayKm * 2 * 10) / 10;
   const detourEnergyKwh =
     Math.round(((detourRoundTripKm * vehicle.consumptionKwhPer100) / 100) * 100) / 100;
-  const detourMinutes = Math.round((detourRoundTripKm / 45) * 60);
+  const detourMinutes =
+    station.routeDetourKm === undefined && typeof station.roadDurationMin === 'number'
+      ? Math.max(1, Math.round(station.roadDurationMin * 2))
+      : Math.round((detourRoundTripKm / 45) * 60);
 
   const detourEnergyCostEur =
     unitPrice !== null ? Math.round(detourEnergyKwh * unitPrice * 100) / 100 : null;

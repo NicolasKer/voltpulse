@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
+import {
+  parseOsrmTableResponse,
+  projectStationOntoRoute,
+  resolveDistanceOrigin,
+  sampleRouteQueryCenters,
+} from './routeApi';
 
 describe('projectStationOntoRoute', () => {
   const polyline: [number, number][] = [
@@ -35,5 +40,50 @@ describe('sampleRouteQueryCenters', () => {
     expect(centers.length).toBeLessThanOrEqual(10);
     expect(centers[0].lat).toBeCloseTo(48.1173, 3);
     expect(centers[centers.length - 1].lat).toBeCloseTo(48.8566, 3);
+  });
+});
+
+describe('resolveDistanceOrigin', () => {
+  const paceGps = { lat: 48.146, lon: -1.773 };
+
+  it('uses GPS origin in GPS mode and when panning map within 50 km', () => {
+    const gpsRes = resolveDistanceOrigin(
+      { lat: 48.146, lon: -1.773, label: 'Pacé (GPS)', source: 'gps' },
+      paceGps
+    );
+    expect(gpsRes).toEqual({ lat: 48.146, lon: -1.773, isGps: true });
+
+    const pannedRes = resolveDistanceOrigin(
+      { lat: 48.1173, lon: -1.6778, label: 'Rennes', source: 'map' },
+      paceGps
+    );
+    expect(pannedRes).toEqual({ lat: 48.146, lon: -1.773, isGps: true });
+  });
+
+  it('uses searched city center when > 50 km away or when GPS is unavailable', () => {
+    const farCity = resolveDistanceOrigin(
+      { lat: 45.764, lon: 4.8357, label: 'Lyon', source: 'search' },
+      paceGps
+    );
+    expect(farCity).toEqual({ lat: 45.764, lon: 4.8357, isGps: false });
+
+    const noGps = resolveDistanceOrigin(
+      { lat: 48.1173, lon: -1.6778, label: 'Rennes', source: 'city' },
+      null
+    );
+    expect(noGps).toEqual({ lat: 48.1173, lon: -1.6778, isGps: false });
+  });
+});
+
+describe('parseOsrmTableResponse', () => {
+  it('converts meters and seconds into rounded 0.1 km and minutes while ignoring nulls', () => {
+    const parsed = parseOsrmTableResponse(
+      ['vezin', 'cleunay', 'unreachable'],
+      [0, 4574.7, 9273.9, null],
+      [0, 412.4, 724.1, null]
+    );
+    expect(parsed.vezin).toEqual({ distanceKm: 4.6, durationMin: 7 });
+    expect(parsed.cleunay).toEqual({ distanceKm: 9.3, durationMin: 12 });
+    expect(parsed.unreachable).toBeUndefined();
   });
 });

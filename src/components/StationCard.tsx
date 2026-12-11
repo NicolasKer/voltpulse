@@ -152,11 +152,12 @@ export const StationCard: React.FC<StationCardProps> = ({
                 </>
               ) : (
                 <>
-                  {station.distanceKm.toLocaleString('fr-FR', {
+                  {(station.roadDistanceKm ?? station.distanceKm).toLocaleString('fr-FR', {
                     minimumFractionDigits: 1,
                     maximumFractionDigits: 1,
                   })}{' '}
                   km
+                  {station.roadDurationMin !== undefined ? ` · ${station.roadDurationMin} min` : ''}
                 </>
               )}
             </span>

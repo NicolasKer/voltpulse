@@ -150,10 +150,10 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
         station.operator && station.operator !== station.brand
           ? ` · Opérateur ${station.operator}`
           : ''
-      } · ${station.distanceKm.toLocaleString('fr-FR', {
+      } · ${(station.roadDistanceKm ?? station.distanceKm).toLocaleString('fr-FR', {
         minimumFractionDigits: 1,
         maximumFractionDigits: 1,
-      })} km`}
+      })} km${station.roadDurationMin !== undefined ? ` (${station.roadDurationMin} min)` : ''}`}
     >
       {/* Hero Price Box */}
       <div className={`detail-price-hero tier-${resolvedPrice.tier}`}>

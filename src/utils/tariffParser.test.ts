@@ -170,6 +170,29 @@ describe('estimateTotalCostWithDetour', () => {
     expect(nearGood.detourRoundTripKm).toBe(2);
     expect(nearGood.totalEffectiveEur!).toBeLessThan(farCheap.totalEffectiveEur!);
   });
+
+  it('prefers real roadDistanceKm and roadDurationMin when available', () => {
+    const withRoad = estimateTotalCostWithDetour(
+      {
+        distanceKm: 6.7,
+        roadDistanceKm: 9.3,
+        roadDurationMin: 12,
+        maxPowerKw: 250,
+        resolvedPrice: {
+          pricePerKwh: 0.23,
+          pricePerMin: null,
+          fixedFeeEur: null,
+          source: 'ocpi',
+          sourceLabel: 'OCPI horaire',
+          tier: 'cheap',
+        },
+      },
+      DEFAULT_VEHICLE_PROFILE
+    );
+    expect(withRoad.detourOneWayKm).toBe(9.3);
+    expect(withRoad.detourRoundTripKm).toBe(18.6);
+    expect(withRoad.detourMinutes).toBe(24);
+  });
 });
 
 describe('computeSubscriptionBreakeven', () => {

@@ -200,3 +200,113 @@ export function sampleRouteQueryCenters(
 
   return centers;
 }
+
+export interface RoadDistanceEstimate {
+  distanceKm: number;
+  durationMin: number;
+}
+
+const OSRM_TABLE_BATCH_SIZE = 80;
+const MAX_ROAD_STATIONS = 240;
+const MAX_ROAD_CACHE = 1500;
+const roadDistanceCache = new Map<string, RoadDistanceEstimate>();
+
+export function resolveDistanceOrigin(
+  location: GeoLocation,
+  userGpsPos: { lat: number; lon: number } | null
+): { lat: number; lon: number; isGps: boolean } {
+  if (
+    userGpsPos &&
+    (location.source === 'gps' ||
+      haversineKm(userGpsPos.lat, userGpsPos.lon, location.lat, location.lon) <= 50)
+  ) {
+    return { lat: userGpsPos.lat, lon: userGpsPos.lon, isGps: true };
+  }
+  return { lat: location.lat, lon: location.lon, isGps: false };
+}
+
+export function parseOsrmTableResponse(
+  stationIds: string[],
+  distancesRow: Array<number | null> | undefined,
+  durationsRow: Array<number | null> | undefined
+): Record<string, RoadDistanceEstimate> {
+  const result: Record<string, RoadDistanceEstimate> = {};
+  for (let i = 0; i < stationIds.length; i++) {
+    const distM = distancesRow?.[i + 1];
+    const durS = durationsRow?.[i + 1];
+    if (typeof distM !== 'number' || !Number.isFinite(distM) || distM < 0) {
+      continue;
+    }
+    const distanceKm = Math.round((distM / 1000) * 10) / 10;
+    const durationMin =
+      typeof durS === 'number' && Number.isFinite(durS) && durS >= 0
+        ? Math.max(1, Math.round(durS / 60))
+        : Math.max(1, Math.round((distanceKm / 45) * 60));
+    result[stationIds[i]] = { distanceKm, durationMin };
+  }
+  return result;
+}
+
+function setCachedRoadDistance(key: string, val: RoadDistanceEstimate): void {
+  if (roadDistanceCache.size >= MAX_ROAD_CACHE) {
+    const oldestKey = roadDistanceCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      roadDistanceCache.delete(oldestKey);
+    }
+  }
+  roadDistanceCache.set(key, val);
+}
+
+export async function fetchDrivingDistancesToStations(
+  origin: { lat: number; lon: number },
+  stations: Array<{ id: string; lat: number; lon: number }>,
+  signal?: AbortSignal
+): Promise<Record<string, RoadDistanceEstimate>> {
+  const originPrefix = `${origin.lat.toFixed(4)},${origin.lon.toFixed(4)}|`;
+  const result: Record<string, RoadDistanceEstimate> = {};
+  const uncached: Array<{ id: string; lat: number; lon: number }> = [];
+
+  for (const st of stations) {
+    const cached = roadDistanceCache.get(`${originPrefix}${st.id}`);
+    if (cached) {
+      result[st.id] = cached;
+    } else if (uncached.length < MAX_ROAD_STATIONS) {
+      uncached.push(st);
+    }
+  }
+
+  for (let i = 0; i < uncached.length; i += OSRM_TABLE_BATCH_SIZE) {
+    if (signal?.aborted) break;
+    const batch = uncached.slice(i, i + OSRM_TABLE_BATCH_SIZE);
+    const coords = [
+      `${origin.lon.toFixed(5)},${origin.lat.toFixed(5)}`,
+      ...batch.map((s) => `${s.lon.toFixed(5)},${s.lat.toFixed(5)}`),
+    ].join(';');
+    const url = `https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`;
+
+    try {
+      const res = await fetch(url, { signal });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        code?: string;
+        distances?: Array<Array<number | null>>;
+        durations?: Array<Array<number | null>>;
+      };
+      if (data.code !== 'Ok') continue;
+
+      const parsed = parseOsrmTableResponse(
+        batch.map((s) => s.id),
+        data.distances?.[0],
+        data.durations?.[0]
+      );
+      for (const [id, est] of Object.entries(parsed)) {
+        result[id] = est;
+        setCachedRoadDistance(`${originPrefix}${id}`, est);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    }
+  }
+
+  return result;
+}
