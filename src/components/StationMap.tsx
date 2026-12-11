@@ -59,30 +59,11 @@ export const StationMap: React.FC<StationMapProps> = ({
   routeRef.current = route;
   const prevRecenterTickRef = useRef<number>(recenterTick);
   const lastFitSigRef = useRef<string>('');
-  const [isTouchViewport, setIsTouchViewport] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return (
-      Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) ||
-      window.innerWidth <= 768
-    );
-  });
-  const [touchUnlocked, setTouchUnlocked] = useState<boolean>(false);
-  const isMapDragLocked = !isFullHeight && isTouchViewport && !touchUnlocked;
+  const [mapLocked, setMapLocked] = useState<boolean>(() => !isFullHeight);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia?.('(pointer: coarse)');
-    const syncViewport = () => {
-      setIsTouchViewport(Boolean(mq?.matches) || window.innerWidth <= 768);
-    };
-    syncViewport();
-    window.addEventListener('resize', syncViewport);
-    mq?.addEventListener?.('change', syncViewport);
-    return () => {
-      window.removeEventListener('resize', syncViewport);
-      mq?.removeEventListener?.('change', syncViewport);
-    };
-  }, []);
+    setMapLocked(!isFullHeight);
+  }, [isFullHeight]);
 
   const queriedCenterRef = useRef<{ lat: number; lon: number }>({
     lat: center.lat,
@@ -101,6 +82,9 @@ export const StationMap: React.FC<StationMapProps> = ({
       zoom: initialZoom,
       zoomControl: false,
       attributionControl: true,
+      dragging: !mapLocked,
+      touchZoom: !mapLocked,
+      scrollWheelZoom: !mapLocked,
     });
     setZoom(initialZoom);
 
@@ -265,14 +249,16 @@ export const StationMap: React.FC<StationMapProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (isMapDragLocked) {
+    if (mapLocked) {
       map.dragging.disable();
       map.touchZoom.disable();
+      map.scrollWheelZoom.disable();
     } else {
       map.dragging.enable();
       map.touchZoom.enable();
+      map.scrollWheelZoom.enable();
     }
-  }, [isMapDragLocked]);
+  }, [mapLocked]);
 
   // Keep map centered & zoomed appropriately for radius without zooming out to ~80 km on compact mobile map
   useEffect(() => {
@@ -423,7 +409,7 @@ export const StationMap: React.FC<StationMapProps> = ({
   return (
     <div
       className={`map-region${isFullHeight ? ' full-height' : ''}${
-        isMapDragLocked ? ' is-drag-locked' : ''
+        mapLocked ? ' is-drag-locked' : ''
       }`}
       role="region"
       aria-label="Carte interactive des bornes de recharge et tarifs au kWh"
@@ -445,26 +431,24 @@ export const StationMap: React.FC<StationMapProps> = ({
         </button>
       )}
 
-      {!isFullHeight && isTouchViewport && (
-        <button
-          type="button"
-          className={`map-lock-btn${touchUnlocked ? ' unlocked' : ''}`}
-          onClick={() => setTouchUnlocked((u) => !u)}
-          aria-pressed={touchUnlocked}
-        >
-          {touchUnlocked ? (
-            <>
-              <Lock size={13} aria-hidden="true" />
-              <span>Verrouiller carte</span>
-            </>
-          ) : (
-            <>
-              <Hand size={13} aria-hidden="true" />
-              <span>Déplacer la carte</span>
-            </>
-          )}
-        </button>
-      )}
+      <button
+        type="button"
+        className={`map-lock-btn${!mapLocked ? ' unlocked' : ''}`}
+        onClick={() => setMapLocked((locked) => !locked)}
+        aria-pressed={!mapLocked}
+      >
+        {mapLocked ? (
+          <>
+            <Hand size={13} aria-hidden="true" />
+            <span>Déplacer la carte</span>
+          </>
+        ) : (
+          <>
+            <Lock size={13} aria-hidden="true" />
+            <span>Verrouiller carte</span>
+          </>
+        )}
+      </button>
 
       <button
         type="button"

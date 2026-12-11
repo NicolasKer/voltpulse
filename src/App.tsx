@@ -454,10 +454,16 @@ export const App: React.FC = () => {
     saveLastLocation(next);
   }, []);
 
-  const updateFilters = (next: SearchFilters) => {
-    setFilters(next);
-    saveSearchFilters(next);
-  };
+  const updateFilters = useCallback(
+    (updater: React.SetStateAction<SearchFilters>) => {
+      setFilters((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        saveSearchFilters(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const updateVehicle = (next: VehicleProfile) => {
     setVehicle(next);
@@ -555,9 +561,9 @@ export const App: React.FC = () => {
       const route = await fetchDrivingRoute(location, dest);
       setActiveRoute(route);
       setSearchMode('route');
-      if (filters.sortBy !== 'route_order') {
-        updateFilters({ ...filters, sortBy: 'route_order' });
-      }
+      updateFilters((prev) =>
+        prev.sortBy === 'route_order' ? prev : { ...prev, sortBy: 'route_order' }
+      );
       showToast(`🛣️ Trajet tracé : ${formatFrenchNumber(route.distanceKm, 1, 1)}\u00A0km (~${formatDuration(route.durationMin)})`);
     } catch (err) {
       setRouteError(
@@ -575,9 +581,9 @@ export const App: React.FC = () => {
     setRouteError(null);
     setSearchMode('around');
     setRecenterTick((t) => t + 1);
-    if (filters.sortBy === 'route_order') {
-      updateFilters({ ...filters, sortBy: 'total_cost' });
-    }
+    updateFilters((prev) =>
+      prev.sortBy === 'route_order' ? { ...prev, sortBy: 'total_cost' } : prev
+    );
   };
 
   const handleApplyPlace = useCallback(
@@ -910,9 +916,11 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const isRouteActive = searchMode === 'route' && Boolean(activeRoute);
+
   // Real driving distances from origin (GPS if active nearby, else searched center) via OSRM Table API
   useEffect(() => {
-    if (searchMode !== 'around' || rawStations.length === 0) {
+    if (isRouteActive || rawStations.length === 0) {
       return;
     }
 
@@ -935,7 +943,9 @@ export const App: React.FC = () => {
         if (!active) return;
         setRoadDistanceState({ originKey, entries: fetched });
       } catch {
-        // Fallback silently to Haversine straight-line distanceKm
+        if (!active) return;
+        // Fallback cleanly to Haversine straight-line distanceKm and settle originKey
+        setRoadDistanceState({ originKey, entries: {} });
       } finally {
         if (active) setIsLoadingRoad(false);
       }
@@ -946,7 +956,13 @@ export const App: React.FC = () => {
       active = false;
       controller.abort();
     };
-  }, [rawStations, searchMode, distanceOrigin.lat, distanceOrigin.lon, originKey]);
+  }, [rawStations, isRouteActive, distanceOrigin.lat, distanceOrigin.lon, originKey]);
+
+  const isRoadPending =
+    !isRouteActive &&
+    rawStations.length > 0 &&
+    (isLoadingRoad || roadDistanceState.originKey !== originKey);
+  const isStationsSettling = isLoading || isRoadPending;
 
   // Apply user price overrides + active subscriptions + OCPI + live dynamic availability + road distances + client filters + sorting
   const stationsEnriched = useMemo(() => {
@@ -958,7 +974,7 @@ export const App: React.FC = () => {
       ocpiIndex,
       new Date()
     );
-    const hasRoadMap = searchMode === 'around' && roadDistanceState.originKey === originKey;
+    const hasRoadMap = !isRouteActive && roadDistanceState.originKey === originKey;
     return withPricing.map((st) => {
       const road = hasRoadMap ? roadDistanceState.entries[st.id] : undefined;
       return {
@@ -975,7 +991,7 @@ export const App: React.FC = () => {
     ocpiIndex,
     availabilityMap,
     minuteTick,
-    searchMode,
+    isRouteActive,
     roadDistanceState,
     originKey,
   ]);
@@ -1681,10 +1697,10 @@ export const App: React.FC = () => {
                   }`}
                   aria-pressed={filters.availableOnly}
                   onClick={() =>
-                    updateFilters({
-                      ...filters,
-                      availableOnly: !filters.availableOnly,
-                    })
+                    updateFilters((prev) => ({
+                      ...prev,
+                      availableOnly: !prev.availableOnly,
+                    }))
                   }
                 >
                   <span className="avail-chip-dot" aria-hidden="true" />
@@ -1709,7 +1725,7 @@ export const App: React.FC = () => {
             {/* Summary & View Mode Switcher */}
             <div className="results-toolbar">
               <div className="results-summary" aria-live="polite">
-                {isLoading || (searchMode === 'around' && isLoadingRoad) ? (
+                {isStationsSettling ? (
                   <span className="summary-avg-muted">
                     Chargement des bornes et distances…
                   </span>
@@ -1835,7 +1851,7 @@ export const App: React.FC = () => {
             {/* Stations List */}
             {viewMode !== 'map' && (
               <section className="station-list" aria-label="Liste des stations triées">
-                {isLoading && visibleStations.length === 0 ? (
+                {isStationsSettling ? (
                   <div className="loading-skeleton-stack">
                     <div className="skeleton-card" />
                     <div className="skeleton-card" />

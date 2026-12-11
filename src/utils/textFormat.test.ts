@@ -46,6 +46,12 @@ describe('cleanStationAddress & isPostalGeoPlausible', () => {
       'Route de Saint-Brieuc, Pacé'
     );
     expect(cleanStationAddress('1390 Tramoyes')).toBe('01390 Tramoyes');
+    expect(cleanStationAddress('1390 Bressolles')).toBe('01390 Bressolles');
+    expect(cleanStationAddress('1330 Ambérieux-en-Dombes')).toBe('01330 Ambérieux-en-Dombes');
+    expect(cleanStationAddress('30 Avenue de la Chaussairie 35131 35131 Chartres-de-Bretagne')).toBe(
+      '30 Avenue de la Chaussairie 35131 Chartres-de-Bretagne'
+    );
+    expect(cleanStationAddress('3 Avenur Saint Exupery')).toBe('3 Avenue Saint-Exupéry');
     expect(cleanStationAddress('4001 Rue de la Belle-Epine, 35132 Vezin-le-Coquet')).toBe(
       '4001 Rue de la Belle-Épine, 35132 Vezin-le-Coquet'
     );
@@ -140,6 +146,27 @@ describe('isTestStationRecord & formatReadableStationName', () => {
     expect(
       formatReadableStationName('LY616 - 8 Avenue marechal foch Lyon', 'Lyon', '', 'Lyon')
     ).toBe('8 Avenue Maréchal Foch Lyon');
+    expect(
+      formatReadableStationName('Denis-Matériaux-Mordelles', '50five', '', 'Mordelles')
+    ).toBe('Denis Matériaux Mordelles');
+    expect(
+      formatReadableStationName('Sixense Lyon-C1', 'Sixense', '', 'Vaulx-en-Velin')
+    ).toBe('Sixense Lyon');
+    expect(
+      formatReadableStationName('Rue Marius Grosso 23', '50five', '', 'Vaulx-en-Velin')
+    ).toBe('23 Rue Marius Grosso');
+    expect(
+      formatReadableStationName('Vern-sur-Seich', 'Ouest Charge', '', 'Vern-sur-Seiche')
+    ).toBe('Vern-sur-Seiche');
+    expect(
+      formatReadableStationName('Thorigne Fouillard', 'Ouest Charge', '', 'Thorigné-Fouillard')
+    ).toBe('Thorigné-Fouillard');
+    expect(
+      formatReadableStationName('la Meziere', 'Ouest Charge', '', 'La Mézière')
+    ).toBe('La Mézière');
+    expect(
+      formatReadableStationName('Hôtel Val de Soane', 'Freshmile', '', 'Caluire-et-Cuire')
+    ).toBe('Hôtel Val de Saône');
   });
 });
 

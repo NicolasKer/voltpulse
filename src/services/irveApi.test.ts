@@ -73,6 +73,12 @@ describe('normalizeStationBrand & IZIVIA Fast aggregation', () => {
     expect(
       normalizeStationBrand('SFS01 - Centre-Gare', '', 'SFS01 - Centre-Gare', ['FR1'])
     ).toBe('Réseau indépendant');
+    expect(
+      normalizeStationBrand('E-TOTEM TIERS INVESTISSEMENT FR*ETI', 'E-TOTEM', 'Caluire', ['FRETI01'])
+    ).toBe('E-Totem');
+    expect(
+      normalizeStationBrand('50FIVE-S FR Saint-Jacques', '50five', '50FIVE-S FR', ['FR50F01'])
+    ).toBe('50five');
   });
 });
 
@@ -317,5 +323,116 @@ describe('deduplication, test filtering, and strict radius', () => {
     const enriched = applyPricingLayers(raw, {}, [], ocpiIndex);
     const alma = enriched.find((s) => s.id === 'FRCARALMA')!;
     expect(alma.resolvedPrice.pricePerKwh).toBe(0.49);
+  });
+
+  it('merges v4 duplicates (34 Rue Pasteur Caluire + EvBox, Hôtel Val de Soane x2, Denis Matériaux Mordelles x2) without merging Tesla Canada + Carrefour Alma', () => {
+    const caluireAndRennes: RawIrveRecord[] = [
+      // 34 Rue Pasteur 69300 Caluire et Cuire + EvBox 34 Rue Pasteur
+      {
+        id_station_itinerance: 'FRCAL001',
+        id_pdc_itinerance: 'FRCAL0011',
+        nom_station: 'Caluire - 34 Rue Pasteur',
+        nom_enseigne: 'Freshmile',
+        nom_operateur: 'Freshmile',
+        adresse_station: '34 Rue Pasteur 69300 Caluire et Cuire',
+        consolidated_latitude: 45.7985,
+        consolidated_longitude: 4.8465,
+        puissance_nominale: 22,
+      },
+      {
+        id_station_itinerance: 'FREVB001',
+        id_pdc_itinerance: 'FREVB0011',
+        nom_station: 'EvBox DC Pasteur',
+        nom_enseigne: 'EvBox',
+        nom_operateur: 'EvBox',
+        adresse_station: '34 Rue Pasteur',
+        consolidated_latitude: 45.7986,
+        consolidated_longitude: 4.8466,
+        puissance_nominale: 50,
+      },
+      // Hôtel Val de Soane x2
+      {
+        id_station_itinerance: 'FRHVS001',
+        id_pdc_itinerance: 'FRHVS0011',
+        nom_station: 'Hôtel Val de Soane',
+        nom_enseigne: 'Hôtel Val de Soane',
+        nom_operateur: 'Virta',
+        adresse_station: '18 Quai Clemenceau, 69300 Caluire-et-Cuire',
+        consolidated_latitude: 45.805,
+        consolidated_longitude: 4.832,
+        puissance_nominale: 22,
+      },
+      {
+        id_station_itinerance: 'FRHVS002',
+        id_pdc_itinerance: 'FRHVS0021',
+        nom_station: 'Hôtel Val de Saône',
+        nom_enseigne: 'Freshmile',
+        nom_operateur: 'Freshmile',
+        adresse_station: '18 Quai Clémenceau',
+        consolidated_latitude: 45.8052,
+        consolidated_longitude: 4.8322,
+        puissance_nominale: 22,
+      },
+    ];
+
+    const lyonMerged = aggregateIrveRecords(caluireAndRennes, 45.8, 4.84, 5);
+    expect(lyonMerged).toHaveLength(2);
+    const pasteur = lyonMerged.find((s) => s.address.includes('34 Rue Pasteur'))!;
+    expect(pasteur.pointCount).toBe(2);
+    expect(pasteur.address).toContain('Caluire et Cuire');
+
+    const denisAndCanada: RawIrveRecord[] = [
+      // Denis Matériaux Mordelles x2
+      {
+        id_station_itinerance: 'FRDEN001',
+        id_pdc_itinerance: 'FRDEN0011',
+        nom_station: 'Denis Matériaux - Mordelles',
+        nom_enseigne: '50five',
+        nom_operateur: '50five',
+        adresse_station: 'ZA Les Haies, 35310 Mordelles',
+        consolidated_latitude: 48.075,
+        consolidated_longitude: -1.845,
+        puissance_nominale: 22,
+      },
+      {
+        id_station_itinerance: 'FRDEN002',
+        id_pdc_itinerance: 'FRDEN0021',
+        nom_station: 'Denis-Matériaux-Mordelles',
+        nom_enseigne: 'Virta',
+        nom_operateur: 'Virta',
+        adresse_station: 'Rue de la Haie, Mordelles',
+        consolidated_latitude: 48.0752,
+        consolidated_longitude: -1.8452,
+        puissance_nominale: 50,
+      },
+      // Tesla Rennes Canada + Carrefour Rennes Alma at 1 Avenue du Canada (MUST NOT merge)
+      {
+        id_station_itinerance: 'FRTSLCAN',
+        id_pdc_itinerance: 'FRTSLCAN1',
+        nom_station: 'Rennes, France - Canada',
+        nom_enseigne: 'Tesla Supercharger',
+        nom_operateur: 'Tesla France',
+        adresse_station: '1 Avenue du Canada',
+        consolidated_latitude: 48.0818,
+        consolidated_longitude: -1.6812,
+        puissance_nominale: 250,
+      },
+      {
+        id_station_itinerance: 'FRCARALMA2',
+        id_pdc_itinerance: 'FRCARALMA21',
+        nom_station: 'Carrefour Rennes Alma',
+        nom_enseigne: 'Carrefour Energies',
+        nom_operateur: 'Carrefour',
+        adresse_station: '1 Avenue du Canada, 35200 Rennes',
+        consolidated_latitude: 48.0819,
+        consolidated_longitude: -1.6815,
+        puissance_nominale: 300,
+      },
+    ];
+
+    const rennesMerged = aggregateIrveRecords(denisAndCanada, 48.08, -1.75, 15);
+    expect(rennesMerged).toHaveLength(3);
+    expect(rennesMerged.some((s) => s.brand === 'Tesla')).toBe(true);
+    expect(rennesMerged.some((s) => s.brand === 'Carrefour Énergies')).toBe(true);
   });
 });

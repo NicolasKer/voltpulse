@@ -24,6 +24,7 @@ import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
 import { resolveActiveOcpiPrice } from './ocpiTariffApi';
 import {
   cleanStationAddress,
+  extractStreetKey,
   fixMojibake,
   formatHoraires,
   formatReadableStationName,
@@ -32,6 +33,7 @@ import {
   isTestStationRecord,
   normalizeAddressKey,
   normalizeFrenchPostalCode,
+  normalizeNameKey,
   stripRoamingOperatorSuffix,
   toFrenchTitleCase,
 } from '../utils/textFormat';
@@ -69,7 +71,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v9_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v10_';
 
 interface CacheEntry {
   timestamp: number;
@@ -148,6 +150,15 @@ export function normalizeStationBrand(
   if (/qwello/i.test(cleanBrand) || /qwello/i.test(cleanOp) || /qwello/i.test(cleanName)) {
     return 'Qwello';
   }
+  if (/e-?totem/i.test(cleanBrand) || /e-?totem/i.test(cleanOp)) {
+    return 'E-Totem';
+  }
+  if (/^50five\b/i.test(cleanBrand) || /^50five\b/i.test(cleanOp)) {
+    return '50five';
+  }
+  if (/total\s*energ/i.test(cleanBrand) || /total\s*energ/i.test(cleanOp)) {
+    return 'TotalEnergies';
+  }
   const isSiteCodeBrand = (val: string): boolean =>
     /^(?:[A-Za-z]+[-_])?[A-Za-z]{2,4}\d{2,4}(?:\s*[-–]|$)/i.test(val) ||
     /^[A-Z]{2}\*/i.test(val);
@@ -217,6 +228,36 @@ function pickPrimaryResolvedPrice(tiers: PowerPriceTier[]): ResolvedPrice {
   return sortedByPower[0].resolvedPrice;
 }
 
+const GENERIC_OR_CPO_BRAND_KEYS = new Set([
+  'reseau independant',
+  'evbox',
+  'allego',
+  'greenflux',
+  'freshmile',
+  'virta',
+  'e-flux',
+  'chargepoint',
+  'izivia',
+  '50five',
+  'spie',
+  'bouygues',
+  'sodetrel',
+  'alize',
+  'e-totem',
+  'sigerly',
+  'ouest charge',
+  'westcharge',
+]);
+
+function isGenericOrCpoBrandKey(brandKey: string): boolean {
+  if (!brandKey) return true;
+  if (GENERIC_OR_CPO_BRAND_KEYS.has(brandKey)) return true;
+  for (const k of GENERIC_OR_CPO_BRAND_KEYS) {
+    if (brandKey.startsWith(`${k} `) || brandKey.includes(` ${k}`)) return true;
+  }
+  return false;
+}
+
 export function aggregateIrveRecords(
   records: RawIrveRecord[],
   centerLat: number,
@@ -230,6 +271,8 @@ export function aggregateIrveRecords(
     lon: number;
     brandKey: string;
     addrKey: string;
+    streetKey: string;
+    nameKey: string;
     rows: RawIrveRecord[];
   }
 
@@ -269,6 +312,7 @@ export function aggregateIrveRecords(
     const city = extractCity(rec);
     const cleanedAddr = cleanStationAddress(rec.adresse_station, city);
     const addrKey = normalizeAddressKey(cleanedAddr, city);
+    const streetKey = extractStreetKey(cleanedAddr);
 
     const pdcId = (rec.id_pdc_itinerance || '').trim();
     const recBrand = normalizeStationBrand(
@@ -282,6 +326,17 @@ export function aggregateIrveRecords(
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .trim();
+
+    const rawStationTitle = (rec.nom_station || '').trim();
+    const nameKey =
+      rawStationTitle && !isRawTechnicalName(rawStationTitle)
+        ? normalizeNameKey(
+            formatReadableStationName(rawStationTitle, recBrand, '', '')
+          )
+        : '';
+
+    const isCompatibleBrand = (b1: string, b2: string): boolean =>
+      b1 === b2 || isGenericOrCpoBrandKey(b1) || isGenericOrCpoBrandKey(b2);
 
     let matched: SiteCluster | undefined;
     for (const c of clusters) {
@@ -299,7 +354,21 @@ export function aggregateIrveRecords(
         matched = c;
         break;
       }
-      if (addrKey.length >= 6 && c.addrKey === addrKey && distBetween <= 0.22) {
+      if (
+        nameKey.length >= 8 &&
+        c.nameKey === nameKey &&
+        distBetween <= 0.25 &&
+        (isCompatibleBrand(c.brandKey, brandKey) || (!c.brandKey && !brandKey))
+      ) {
+        matched = c;
+        break;
+      }
+      if (
+        isCompatibleBrand(c.brandKey, brandKey) &&
+        ((addrKey.length >= 6 && c.addrKey === addrKey) ||
+          (streetKey.length >= 8 && c.streetKey === streetKey)) &&
+        distBetween <= 0.22
+      ) {
         matched = c;
         break;
       }
@@ -313,6 +382,8 @@ export function aggregateIrveRecords(
       matched.rows.push(rec);
       if (explicitId) matched.stationIds.add(explicitId);
       if (!matched.addrKey && addrKey.length >= 6) matched.addrKey = addrKey;
+      if (!matched.streetKey && streetKey.length >= 8) matched.streetKey = streetKey;
+      if (!matched.nameKey && nameKey.length >= 8) matched.nameKey = nameKey;
     } else {
       const primaryId =
         explicitId ||
@@ -324,6 +395,8 @@ export function aggregateIrveRecords(
         lon,
         brandKey,
         addrKey,
+        streetKey,
+        nameKey,
         rows: [rec],
       });
     }
@@ -343,7 +416,7 @@ export function aggregateIrveRecords(
       .map((r) => (r.id_pdc_itinerance || '').trim())
       .filter((id) => id.length > 0);
 
-    // Pick best brand & operator across merged site rows
+    // Pick best brand & operator across merged site rows (prefer public brand over CPO/generic brands)
     const candidateBrands = rows.map((r) =>
       normalizeStationBrand(
         (r.nom_enseigne || '').trim(),
@@ -353,7 +426,15 @@ export function aggregateIrveRecords(
       )
     );
     const brand =
-      candidateBrands.find((b) => b !== 'Réseau indépendant' && !/allego|greenflux/i.test(b)) ||
+      candidateBrands.find((b) => {
+        const key = b
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim();
+        return b !== 'Réseau indépendant' && !isGenericOrCpoBrandKey(key);
+      }) ||
+      candidateBrands.find((b) => b !== 'Réseau indépendant') ||
       candidateBrands[0] ||
       'Réseau indépendant';
 

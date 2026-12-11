@@ -321,7 +321,7 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
           return (
             <div className="detail-avail-meta">
               <span>
-                {av.availableCount} libre · {av.occupiedCount} occupée · {av.outOfServiceCount} HS
+                {av.availableCount} libre{av.availableCount > 1 ? 's' : ''} · {av.occupiedCount} occupée{av.occupiedCount > 1 ? 's' : ''} · {av.outOfServiceCount} HS
                 {av.staleCount > 0 ? ` · ${av.staleCount} non fiable${av.staleCount > 1 ? 's' : ''}` : ''}
                 {unaccountedCount > 0 ? ` · ${unaccountedCount} inconnu${unaccountedCount > 1 ? 's' : ''}` : ''}
               </span>

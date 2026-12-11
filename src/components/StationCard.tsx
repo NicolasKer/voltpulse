@@ -116,14 +116,12 @@ export const StationCard: React.FC<StationCardProps> = ({
   );
   const isOutOfService = availability?.status === 'out_of_service';
   const isOccupiedFull = availability?.status === 'occupied';
-  const pdcScopeSuffix =
-    powerMode === 'ccs50'
-      ? ' rapides'
-      : powerMode === 'ccs150'
-      ? ' ultra'
-      : powerMode === 'ac'
-      ? ' AC'
-      : '';
+  const getScopeSuffix = (count: number) => {
+    if (powerMode === 'ccs50') return count === 1 ? ' rapide' : ' rapides';
+    if (powerMode === 'ccs150') return ' ultra';
+    if (powerMode === 'ac') return ' AC';
+    return '';
+  };
 
   return (
     <article
@@ -241,11 +239,13 @@ export const StationCard: React.FC<StationCardProps> = ({
               <span className={`avail-pill avail-${availability.status}`}>
                 <span className="avail-pill-dot" aria-hidden="true" />
                 {availability.status === 'available'
-                  ? `${availability.availableCount}/${availability.totalCount}${pdcScopeSuffix} libre${
-                      availability.availableCount > 1 ? 's' : ''
-                    }`
+                  ? `${availability.availableCount}/${availability.totalCount}${getScopeSuffix(
+                      availability.totalCount
+                    )} libre${availability.availableCount > 1 ? 's' : ''}`
                   : availability.status === 'occupied'
-                  ? `Complet (0/${availability.totalCount}${pdcScopeSuffix})`
+                  ? `Complet (0/${availability.totalCount}${getScopeSuffix(
+                      availability.totalCount
+                    )})`
                   : 'Hors service'}
               </span>
             ) : availability && availability.staleCount > 0 ? (
@@ -269,7 +269,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             {!(availability && availability.knownCount > 0) && (
               <span className="spec-chip">
                 {formatCount(station.pointCount, 'borne', 'bornes')}
-                {pdcScopeSuffix}
+                {getScopeSuffix(station.pointCount)}
               </span>
             )}
             {station.paymentCb && (

@@ -456,6 +456,10 @@ a:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.avail-filter-chip.active .avail-chip-dot {
   background: var(--accent-emerald);
 }
 

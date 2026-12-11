@@ -124,7 +124,7 @@ export function isPostalGeoPlausible(
 }
 
 export function stripRoamingOperatorSuffix(text: string): string {
-  return text.replace(/\s*\|\s*[A-Z]{2}\*[A-Z0-9]+$/i, '').trim();
+  return text.replace(/(?:\s*\|\s*|\s+)[A-Z]{2}\*[A-Z0-9]+$/i, '').trim();
 }
 
 export function round2(value: number): number {
@@ -189,6 +189,12 @@ function applyFrenchAccentsAndTypos(text: string): string {
     .replace(/\bPACE\b/g, 'Pacé')
     .replace(/\bVaulx[\s-]+en[\s-]+Velin\b/gi, 'Vaulx-en-Velin')
     .replace(/\bVaulx[\s-]+en[\s-]+Vexin\b/gi, 'Vaulx-en-Velin')
+    .replace(/\bVern[\s-]+sur[\s-]+Seich\b(?!e)/gi, 'Vern-sur-Seiche')
+    .replace(/\bThorign[eé][\s-]+Fouillard\b/gi, 'Thorigné-Fouillard')
+    .replace(/\bLa[\s-]+Meziere\b/gi, 'La Mézière')
+    .replace(/\bAvenur\b/gi, 'Avenue')
+    .replace(/\bSaint[\s-]+Exupery\b/gi, 'Saint-Exupéry')
+    .replace(/\bVal\s+de\s+Soane\b/gi, 'Val de Saône')
     .replace(/\bSaint[\s-]+Gr[eé]goire\b/gi, 'Saint-Grégoire')
     .replace(/\bSt[\s-]+Gr[eé]goire\b/gi, 'Saint-Grégoire')
     .replace(/\bGeveze\b/gi, 'Gévezé')
@@ -303,6 +309,28 @@ export function isPlusCode(text: string): boolean {
   return /^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?:\b|,|\s|$)/i.test(s);
 }
 
+function invertTrailingStreetNumber(text: string): string {
+  return text.replace(
+    /^((?:rue|av\.?|avenue|bd\.?|boulevard|all\.?|all[ée]e|esplanade|imp\.?|impasse|pl\.?|place|ch\.?|chemin|rte\.?|route|cours|quai|passage|voie|mail|square)\s+[^,]{2,}?)\s+(\d{1,4}[a-z]?)(?=$|,|\s+\d{5}\b)/i,
+    (match, street: string, num: string) => {
+      const numVal = Number.parseInt(num, 10);
+      if (
+        numVal >= 1800 &&
+        numVal <= 2100 &&
+        /\b(?:janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre|nov\.?|sept\.?|oct\.?|d[eé]c\.?)\b/i.test(
+          street
+        )
+      ) {
+        return match;
+      }
+      if (/\b(?:rn|rd|n|d|a|lot|b[aâ]t\.?|zone|phase|tranche|secteur)$/i.test(street.trim())) {
+        return match;
+      }
+      return `${num} ${street}`;
+    }
+  );
+}
+
 export function cleanStationAddress(
   rawAddress: string | null | undefined,
   city?: string | null
@@ -344,27 +372,10 @@ export function cleanStationAddress(
   );
 
   // Fix trailing space-separated street number: "Rue du Temple 140", "Rue Pasteur 34, 69300 Caluire", "Rue Newton (ZA Ecoparc) 8"
-  s = s.replace(
-    /^((?:rue|av\.?|avenue|bd\.?|boulevard|all\.?|all[ée]e|esplanade|imp\.?|impasse|pl\.?|place|ch\.?|chemin|rte\.?|route|cours|quai|passage|voie|mail|square)\s+[^,]{2,}?)\s+(\d{1,4}[a-z]?)(?=$|,|\s+\d{5}\b)/i,
-    (match, street: string, num: string) => {
-      const numVal = Number.parseInt(num, 10);
-      if (
-        numVal >= 1800 &&
-        numVal <= 2100 &&
-        /\b(?:janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[eé]cembre|nov\.?|sept\.?|oct\.?|d[eé]c\.?)\b/i.test(
-          street
-        )
-      ) {
-        return match;
-      }
-      if (
-        /\b(?:rn|rd|n|d|a|lot|b[aâ]t\.?|zone|phase|tranche|secteur)$/i.test(street.trim())
-      ) {
-        return match;
-      }
-      return `${num} ${street}`;
-    }
-  );
+  s = invertTrailingStreetNumber(s);
+
+  // Deduplicate consecutive identical 5-digit postal codes ("35131 35131" -> "35131")
+  s = s.replace(/\b(\d{5})\s+\1\b/g, '$1');
 
   // Strip parasite commas after leading street number ("85, Rue Jules Vallès") and 5-digit postal code ("35132, Vezin-le-Coquet")
   s = s.replace(/^(\d{1,4}(?:\s?(?:bis|ter|[a-z]))?),\s+(?=[A-Za-zÀ-ÿ])/i, '$1 ');
@@ -376,10 +387,15 @@ export function cleanStationAddress(
     ''
   );
 
-  // Restore missing leading 0 on 4-digit postal code strictly before trailing commune name
+  // Restore missing leading 0 on 4-digit postal code before a commune name (Ain 01390/01330, etc.), never before Rue/Avenue/etc. or years
   s = s.replace(
-    /(^|,\s*|\s-\s*)([1-9]\d{3})(\s+(?!(?:Rue|Av\.?|Avenue|Bd\.?|Boulevard|All\.?|All[ée]e|Esplanade|Imp\.?|Impasse|Pl\.?|Place|Ch\.?|Chemin|Rte\.?|Route|Cours|Quai|Passage|Voie|Mail|Square|Zone|ZAC|Parc|Parking|Centre|Lieu|Rond|Carrefour|Espace|B[aâ]timent|Immeuble|Bis|Ter)\b)[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-]+(?:\s+(?:sur|en|de|du|des|la|le|les|l['’]|d['’]|[A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\-]+)){0,3})$/,
-    '$10$2$3'
+    /(^|,\s*|\s-\s*|\s)([1-9]\d{3})(\s+(?!(?:Rue|Av\.?|Avenue|Bd\.?|Boulevard|All\.?|All[ée]e|Esplanade|Imp\.?|Impasse|Pl\.?|Place|Ch\.?|Chemin|Rte\.?|Route|Cours|Quai|Passage|Voie|Mail|Square|Zone|ZAC|Parc|Parking|Centre|Lieu|Rond|Carrefour|Espace|B[aâ]timent|Immeuble|Bis|Ter|France|Cedex)\b)[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+(?:\s+(?:sur|en|de|du|des|la|le|les|l['’]|d['’]|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’\-]+)){0,3})(?=$|,)/gi,
+    (match, sep: string, digits: string, after: string) => {
+      if (sep === ' ' && /^(?:18|19|20)\d{2}$/.test(digits)) {
+        return match;
+      }
+      return `${sep}0${digits}${after}`;
+    }
   );
 
   // Strip leading "0 " or trailing " 0" placeholders
@@ -429,6 +445,24 @@ export function normalizeAddressKey(address: string, city: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   return combined;
+}
+
+export function extractStreetKey(address: string): string {
+  if (!address) return '';
+  const beforePostalOrComma = address.split(',')[0].replace(/\s+\b\d{5}\b.*$/, '').trim();
+  return normalizeAddressKey(beforePostalOrComma, '');
+}
+
+export function normalizeNameKey(name: string): string {
+  if (!name) return '';
+  return applyFrenchAccentsAndTypos(fixMojibake(name))
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\b(?:st)\b/g, 'saint')
+    .replace(/\b(?:ste)\b/g, 'sainte')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 export function isTestStationRecord(rec: {
@@ -505,20 +539,31 @@ export function formatReadableStationName(
   const cleanBrand = stripRoamingOperatorSuffix(fixMojibake(brand)) || 'Borne';
   let s = fixMojibake(rawName || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 
-  // Strip internal prefix codes like "350112_RENNES MELESSE DSEM", "LY616 - 8 Avenue...", "Vil10 - Centre", "FRC03 -...", "Fr-Denis-Materiaux-..."
+  // Strip internal prefix/suffix codes like "350112_RENNES MELESSE DSEM", "LY616 - 8 Avenue...", "Vil10 - Centre", "FRC03 -...", "Sixense Lyon-C1", "Fr-Denis-Materiaux-..."
   s = s
     .replace(/^50five[-_\s]*S\s+FR[-_\s]*(?:\d{5}\s+)?/i, '50five — ')
     .replace(/^FR[-_\s]+(?=\d{5}\b|[A-Za-zÀ-ÿ])/i, '')
     .replace(/^[A-Z]{2}\*[A-Z0-9_-]*\s*[-–]?\s*/i, '')
     .replace(/^\d{4,}[\s_-]+/, '')
     .replace(/^(?:[A-Za-z]+[-_])?[A-Za-z]{2,4}\d{2,4}\s*[-–]\s*/, '')
+    .replace(/[-_][A-Z]\d{1,2}$/, '')
     .replace(/\s+DSEM$/i, '')
     .trim();
 
-  // Convert hyphenated slugs without spaces into space-separated words (preserving French title case afterwards)
-  if (s && !/\s/.test(s) && (s.match(/-/g)?.length ?? 0) >= 3) {
+  // Convert hyphenated slugs without spaces into space-separated words (e.g. "Denis-Matériaux-Mordelles")
+  const hyphenCount = s.match(/-/g)?.length ?? 0;
+  if (
+    s &&
+    !/\s/.test(s) &&
+    (hyphenCount >= 3 ||
+      (hyphenCount === 2 &&
+        !/^(?:Saint|Sainte)-/i.test(s) &&
+        !/(?:^|-)(?:sur|en|sous|de|du|des|le|la|les|l['’]|d['’]|au|aux|l[eè]s)(?:-|$)/i.test(s)))
+  ) {
     s = s.replace(/-/g, ' ');
   }
+
+  s = invertTrailingStreetNumber(s);
 
   const isBareGenericWord = /^(?:centre|nord|sud|est|ouest|parking)$/i.test(s);
 
