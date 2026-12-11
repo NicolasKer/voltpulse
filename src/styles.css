@@ -2824,3 +2824,84 @@ dialog::backdrop {
     min-inline-size: 36px;
   }
 }
+
+/* ==================== HOURLY OCPI SCHEDULE ==================== */
+.spec-chip.hourly-chip {
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.36);
+  color: #67e8f9;
+}
+
+.hourly-schedule-card {
+  border-color: rgba(6, 182, 212, 0.32);
+}
+
+.hourly-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.hourly-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.hourly-slot-row.is-now {
+  background: rgba(6, 182, 212, 0.12);
+  border-color: rgba(6, 182, 212, 0.48);
+}
+
+.hourly-slot-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.hourly-now-badge {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.24);
+  color: #67e8f9;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.hourly-slot-price {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.hourly-slot-price.tier-free,
+.hourly-slot-price.tier-cheap {
+  color: #34d399;
+}
+
+.hourly-slot-price.tier-good {
+  color: #67e8f9;
+}
+
+.hourly-slot-price.tier-medium {
+  color: #fcd34d;
+}
+
+.hourly-slot-price.tier-expensive {
+  color: #fda4af;
+}
+
+.hourly-next-tip {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  color: #34d399;
+}

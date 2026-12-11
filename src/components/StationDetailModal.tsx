@@ -20,8 +20,10 @@ import {
   estimateChargeSession,
   estimateTotalCostWithDetour,
   formatPriceKwh,
+  getPriceTier,
 } from '../utils/tariffParser';
 import { formatRelativeTimestamp } from '../services/availabilityApi';
+import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
 import { ModalDialog } from './ModalDialog';
 
 interface StationDetailModalProps {
@@ -84,6 +86,10 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   }
 
   const { resolvedPrice } = station;
+  const hourlyInfo =
+    resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1
+      ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
+      : null;
   const sim = estimateChargeSession(
     resolvedPrice.pricePerKwh,
     station.maxPowerKw,
@@ -146,6 +152,47 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
           </div>
         )}
       </div>
+
+      {resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1 && (
+        <section className="detail-card-box hourly-schedule-card">
+          <h2 className="detail-subhead">
+            <Clock size={15} aria-hidden="true" /> Tarifs horaires en direct (OCPI)
+          </h2>
+          <div className="hourly-slots-list">
+            {resolvedPrice.timeSlots.map((slot) => {
+              const isNow =
+                hourlyInfo?.activeSlot?.startMin === slot.startMin &&
+                hourlyInfo?.activeSlot?.endMin === slot.endMin;
+              const slotTier = getPriceTier(slot.pricePerKwh, slot.pricePerKwh === 0);
+              return (
+                <div
+                  key={`${slot.startMin}_${slot.endMin}`}
+                  className={`hourly-slot-row${isNow ? ' is-now' : ''}`}
+                >
+                  <span className="hourly-slot-range">
+                    <span>
+                      {slot.startLabel} – {slot.endLabel}
+                    </span>
+                    {isNow && <span className="hourly-now-badge">En cours</span>}
+                  </span>
+                  <strong className={`hourly-slot-price tier-${slotTier}`}>
+                    {formatPriceKwh(slot.pricePerKwh, true)}
+                  </strong>
+                </div>
+              );
+            })}
+          </div>
+          {hourlyInfo?.nextCheaperSlot && (
+            <p className="hourly-next-tip">
+              Tarif plus bas :{' '}
+              <strong>
+                {formatPriceKwh(hourlyInfo.nextCheaperSlot.pricePerKwh, true)}
+              </strong>{' '}
+              à partir de {hourlyInfo.nextCheaperSlot.startLabel}
+            </p>
+          )}
+        </section>
+      )}
 
       {/* Live Availability Card */}
       <section className="detail-avail-card">

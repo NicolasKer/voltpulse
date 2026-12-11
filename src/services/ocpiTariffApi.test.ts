@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateOcpiRawTariff, OcpiRawTariff } from './ocpiTariffApi';
+import {
+  evaluateOcpiRawTariff,
+  OcpiRawTariff,
+  resolveActiveOcpiPrice,
+} from './ocpiTariffApi';
 
 describe('evaluateOcpiRawTariff', () => {
   const teslaSample: OcpiRawTariff = {
@@ -75,5 +79,85 @@ describe('evaluateOcpiRawTariff', () => {
     expect(res?.currentPricePerKwh).toBe(0.504);
     expect(res?.flatFeeEur).toBe(0.6);
     expect(res?.hasTimeOfDay).toBe(false);
+  });
+
+  it('merges adjacent Tesla Cleunay slots and dynamically re-evaluates by time of day', () => {
+    const cleunaySample: OcpiRawTariff = {
+      id: 'ca593ff0-5979-4679-b650-ec59c00a1449',
+      party_id: 'TSL',
+      currency: 'EUR',
+      tax_included: 'YES',
+      elements: [
+        {
+          restrictions: {
+            start_time: '00:00:00',
+            end_time: '04:00:00',
+            day_of_week: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+          },
+          price_components: [{ type: 'ENERGY', price: 0.23 }],
+        },
+        {
+          restrictions: {
+            start_time: '04:00:00',
+            end_time: '09:00:00',
+            day_of_week: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+          },
+          price_components: [{ type: 'ENERGY', price: 0.23 }],
+        },
+        {
+          restrictions: {
+            start_time: '09:00:00',
+            end_time: '20:00:00',
+            day_of_week: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+          },
+          price_components: [{ type: 'ENERGY', price: 0.61 }],
+        },
+        {
+          restrictions: {
+            start_time: '20:00:00',
+            end_time: '00:00:00',
+            day_of_week: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'],
+          },
+          price_components: [{ type: 'ENERGY', price: 0.3 }],
+        },
+        {
+          price_components: [{ type: 'ENERGY', price: 0.51 }],
+        },
+      ],
+    };
+
+    const evaluated = evaluateOcpiRawTariff(cleunaySample, new Date(2026, 11, 11, 2, 10));
+    expect(evaluated).not.toBeNull();
+    expect(evaluated?.timeSlots).toHaveLength(3);
+    expect(evaluated?.timeSlots?.map((s) => `${s.startLabel}-${s.endLabel}:${s.pricePerKwh}`)).toEqual([
+      '00h-09h:0.23',
+      '09h-20h:0.61',
+      '20h-00h:0.3',
+    ]);
+    expect(evaluated?.minPricePerKwh).toBe(0.23);
+    expect(evaluated?.maxPricePerKwh).toBe(0.61);
+
+    const night = resolveActiveOcpiPrice(evaluated!, new Date(2026, 11, 11, 2, 10));
+    expect(night.pricePerKwh).toBe(0.23);
+    expect(night.activeSlot?.startLabel).toBe('00h');
+    expect(night.activeSlot?.endLabel).toBe('09h');
+    expect(night.nextCheaperSlot).toBeNull();
+
+    const afternoon = resolveActiveOcpiPrice(evaluated!, new Date(2026, 11, 11, 14, 0));
+    expect(afternoon.pricePerKwh).toBe(0.61);
+    expect(afternoon.activeSlot?.startLabel).toBe('09h');
+    expect(afternoon.nextCheaperSlot?.startLabel).toBe('20h');
+    expect(afternoon.nextCheaperSlot?.pricePerKwh).toBe(0.3);
+
+    const evening = resolveActiveOcpiPrice(evaluated!, new Date(2026, 11, 11, 21, 30));
+    expect(evening.pricePerKwh).toBe(0.3);
+    expect(evening.nextCheaperSlot?.startLabel).toBe('00h');
+    expect(evening.nextCheaperSlot?.pricePerKwh).toBe(0.23);
+
+    // Dynamic boundary transition without re-fetching cache
+    const beforeNine = resolveActiveOcpiPrice(evaluated!, new Date(2026, 11, 11, 8, 59));
+    const atNine = resolveActiveOcpiPrice(evaluated!, new Date(2026, 11, 11, 9, 0));
+    expect(beforeNine.pricePerKwh).toBe(0.23);
+    expect(atNine.pricePerKwh).toBe(0.61);
   });
 });

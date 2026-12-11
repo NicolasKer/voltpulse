@@ -110,6 +110,7 @@ export const App: React.FC = () => {
 
   // QualiCharge live OCPI tariff index
   const [ocpiIndex, setOcpiIndex] = useState<Record<string, OcpiTariffEvaluation>>({});
+  const [minuteTick, setMinuteTick] = useState<number>(0);
 
   // Search mode: around location vs along route
   const [searchMode, setSearchMode] = useState<'around' | 'route'>('around');
@@ -209,6 +210,14 @@ export const App: React.FC = () => {
     return () => {
       active = false;
     };
+  }, []);
+
+  // Re-evaluate time-of-day OCPI tariffs every minute so transitions (e.g. 09h / 20h) apply automatically
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setMinuteTick((t) => t + 1);
+    }, 60_000);
+    return () => window.clearInterval(id);
   }, []);
 
   // Load IRVE stations (around location OR along active driving route)
@@ -722,17 +731,19 @@ export const App: React.FC = () => {
 
   // Apply user price overrides + active subscriptions + OCPI + live dynamic availability + client filters + sorting
   const stationsEnriched = useMemo(() => {
+    void minuteTick;
     const withPricing = applyPricingLayers(
       rawStations,
       overrides,
       activeSubscriptions,
-      ocpiIndex
+      ocpiIndex,
+      new Date()
     );
     return withPricing.map((st) => ({
       ...st,
       availability: computeStationAvailability(st, availabilityMap),
     }));
-  }, [rawStations, overrides, activeSubscriptions, ocpiIndex, availabilityMap]);
+  }, [rawStations, overrides, activeSubscriptions, ocpiIndex, availabilityMap, minuteTick]);
 
   const visibleStations = useMemo(() => {
     const isRouteActive = searchMode === 'route' && Boolean(activeRoute);

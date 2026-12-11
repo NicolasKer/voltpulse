@@ -18,6 +18,7 @@ import {
   parseIrveTariff,
 } from '../utils/tariffParser';
 import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
+import { resolveActiveOcpiPrice } from './ocpiTariffApi';
 
 const ODRE_EXPORTS_URL =
   'https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/bornes-irve/exports/json';
@@ -284,7 +285,8 @@ export function applyPricingLayers(
   stations: ChargingStation[],
   overrides: Record<string, UserPriceOverride>,
   activeSubscriptions: string[],
-  ocpiIndex: Record<string, OcpiTariffEvaluation>
+  ocpiIndex: Record<string, OcpiTariffEvaluation>,
+  nowDate = new Date()
 ): ChargingStation[] {
   return stations.map((st) => {
     // 1. User verified override always wins
@@ -307,40 +309,53 @@ export function applyPricingLayers(
 
     // Check live OCPI tariff from QualiCharge (for non-free stations)
     let bestOcpi: OcpiTariffEvaluation | null = null;
+    let bestOcpiPrice = Infinity;
     if (!st.isFree && st.pdcIds.length > 0) {
       for (const pdcId of st.pdcIds) {
         const cand = ocpiIndex[pdcId];
         if (!cand) continue;
-        if (!bestOcpi || cand.currentPricePerKwh < bestOcpi.currentPricePerKwh) {
+        const candPrice = resolveActiveOcpiPrice(cand, nowDate).pricePerKwh;
+        if (!bestOcpi || candPrice < bestOcpiPrice) {
           bestOcpi = cand;
+          bestOcpiPrice = candPrice;
         }
       }
     }
 
     let basePrice = st.resolvedPrice;
     if (bestOcpi) {
-      const rangeNote =
+      const live = resolveActiveOcpiPrice(bestOcpi, nowDate);
+      const slotPrefix = live.activeSlot
+        ? `Tarif horaire OCPI (${live.activeSlot.startLabel}–${live.activeSlot.endLabel})`
+        : bestOcpi.hasTimeOfDay
+        ? 'Tarif horaire OCPI en direct'
+        : 'Tarif OCPI QualiCharge en direct';
+      const rangePart =
         bestOcpi.hasTimeOfDay &&
         bestOcpi.minPricePerKwh !== null &&
         bestOcpi.maxPricePerKwh !== null &&
         bestOcpi.minPricePerKwh !== bestOcpi.maxPricePerKwh
-          ? `Tarif horaire OCPI en direct (plage ${formatPriceKwh(
-              bestOcpi.minPricePerKwh
-            )}–${formatPriceKwh(bestOcpi.maxPricePerKwh)}/kWh)`
-          : 'Tarif OCPI QualiCharge en direct';
+          ? ` · plage ${formatPriceKwh(bestOcpi.minPricePerKwh)}–${formatPriceKwh(
+              bestOcpi.maxPricePerKwh
+            )}/kWh`
+          : '';
+      const nextPart = live.nextCheaperSlot
+        ? ` · ${formatPriceKwh(live.nextCheaperSlot.pricePerKwh)} dès ${live.nextCheaperSlot.startLabel}`
+        : '';
       const flatNote = bestOcpi.flatFeeEur
         ? ` · + ${formatPriceKwh(bestOcpi.flatFeeEur)} frais session`
         : '';
 
       basePrice = {
         ...basePrice,
-        pricePerKwh: bestOcpi.currentPricePerKwh,
+        pricePerKwh: live.pricePerKwh,
         fixedFeeEur: bestOcpi.flatFeeEur,
         source: 'ocpi',
         sourceLabel: bestOcpi.hasTimeOfDay ? 'OCPI horaire' : 'OCPI direct',
-        tier: getPriceTier(bestOcpi.currentPricePerKwh, bestOcpi.currentPricePerKwh === 0),
-        detailNote: rangeNote + flatNote,
+        tier: getPriceTier(live.pricePerKwh, live.pricePerKwh === 0),
+        detailNote: slotPrefix + rangePart + nextPart + flatNote,
         tariffUrl: bestOcpi.tariffUrl || basePrice.tariffUrl,
+        ...(bestOcpi.timeSlots ? { timeSlots: bestOcpi.timeSlots } : {}),
       };
     }
 

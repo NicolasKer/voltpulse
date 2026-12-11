@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { findAvailableSubscriptionsForStation } from '../data/networkTariffs';
+import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
 import { ChargingStation, SortBy, VehicleProfile } from '../types/charging';
 import {
   computeSubscriptionBreakeven,
@@ -76,6 +77,12 @@ export const StationCard: React.FC<StationCardProps> = ({
   const hintBreakeven = hintPlan
     ? computeSubscriptionBreakeven(hintPlan, resolvedPrice.pricePerKwh, vehicle)
     : null;
+  const hourlyInfo =
+    resolvedPrice.source === 'ocpi' &&
+    resolvedPrice.timeSlots &&
+    resolvedPrice.timeSlots.length > 1
+      ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
+      : null;
 
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lon}`;
 
@@ -195,6 +202,16 @@ export const StationCard: React.FC<StationCardProps> = ({
             {station.is247 && (
               <span className="spec-chip">
                 <Clock size={11} aria-hidden="true" /> 24/7
+              </span>
+            )}
+            {hourlyInfo?.activeSlot && (
+              <span className="spec-chip hourly-chip">
+                <Clock size={11} aria-hidden="true" />
+                {hourlyInfo.nextCheaperSlot
+                  ? `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} · ${formatPriceKwh(
+                      hourlyInfo.nextCheaperSlot.pricePerKwh
+                    )} dès ${hourlyInfo.nextCheaperSlot.startLabel}`
+                  : `${hourlyInfo.activeSlot.startLabel}–${hourlyInfo.activeSlot.endLabel} (tarif bas)`}
               </span>
             )}
             {activeBreakeven && activeBreakeven.isProfitable && (

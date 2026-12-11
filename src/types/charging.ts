@@ -60,6 +60,15 @@ export interface RawIrveRecord {
   date_maj?: string | null;
 }
 
+export interface OcpiTimeSlot {
+  startMin: number;
+  endMin: number;
+  startLabel: string;
+  endLabel: string;
+  pricePerKwh: number;
+  days?: string[];
+}
+
 export interface ResolvedPrice {
   pricePerKwh: number | null;
   pricePerMin: number | null;
@@ -70,6 +79,7 @@ export interface ResolvedPrice {
   detailNote?: string;
   rawTariff?: string | null;
   tariffUrl?: string | null;
+  timeSlots?: OcpiTimeSlot[];
   subscriptionPlanId?: string;
   subscriptionMonthlyEur?: number;
   subscriptionMonthlyLabel?: string;
@@ -121,8 +131,10 @@ export interface OcpiTariffEvaluation {
   currentPricePerKwh: number;
   minPricePerKwh: number | null;
   maxPricePerKwh: number | null;
+  fallbackPricePerKwh?: number | null;
   flatFeeEur: number | null;
   hasTimeOfDay: boolean;
+  timeSlots?: OcpiTimeSlot[];
   partyId: string;
   tariffUrl?: string | null;
   updatedAt?: string | null;
