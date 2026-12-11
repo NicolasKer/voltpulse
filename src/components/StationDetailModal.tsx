@@ -398,7 +398,12 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                       </button>
                     </div>
                     <div className="sub-detail-rates">
-                      <strong>{formatPriceKwh(plan.pricePerKwh, true)}</strong> avec abo vs{' '}
+                      <strong>
+                        {plan.discountPercent ? '~' : ''}
+                        {formatPriceKwh(be.effectiveSubPricePerKwh, true)}
+                        {plan.discountPercent ? ` (-${plan.discountPercent} %)` : ''}
+                      </strong>{' '}
+                      avec abo vs{' '}
                       <span>{formatPriceKwh(be.baselinePublicPerKwh, true)}</span> sans abo
                       {be.isProfitable && (
                         <strong className="accent-emerald-txt">

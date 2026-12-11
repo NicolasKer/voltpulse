@@ -307,6 +307,7 @@ export interface SubscriptionPlan {
   monthlyPriceEur: number;
   monthlyLabel: string;
   pricePerKwh: number;
+  discountPercent?: number;
   referencePublicPerKwh: number;
   patterns: string[];
   note: string;
@@ -328,10 +329,11 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     name: 'Tesla Supercharging',
     monthlyPriceEur: 9.99,
     monthlyLabel: '9,99 €/mois',
-    pricePerKwh: 0.33,
+    pricePerKwh: 0.34,
+    discountPercent: 25,
     referencePublicPerKwh: 0.45,
     patterns: ['tesla'],
-    note: 'Tarif membre Tesla (~0,29–0,39 €/kWh · abo 9,99 €/mois)',
+    note: 'Tarif membre Tesla (~-25 % sur chaque créneau · abo 9,99 €/mois)',
   },
   {
     id: 'ionity',
@@ -369,11 +371,23 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     monthlyPriceEur: 11.99,
     monthlyLabel: '11,99 €/mois',
     pricePerKwh: 0.41,
+    discountPercent: 30,
     referencePublicPerKwh: 0.59,
     patterns: ['fastned'],
-    note: 'Tarif abonné Fastned Gold (~0,41 €/kWh · abo 11,99 €/mois)',
+    note: 'Tarif abonné Fastned Gold (-30 % sur le kWh · abo 11,99 €/mois)',
   },
 ];
+
+export function computeEffectiveSubscriptionPrice(
+  plan: SubscriptionPlan,
+  publicPricePerKwh: number | null
+): number {
+  if (plan.discountPercent && plan.discountPercent > 0) {
+    const base = publicPricePerKwh ?? plan.referencePublicPerKwh;
+    return Math.round(base * (1 - plan.discountPercent / 100) * 100) / 100;
+  }
+  return plan.pricePerKwh;
+}
 
 function normSubText(text: string | null | undefined): string {
   return (text || '')

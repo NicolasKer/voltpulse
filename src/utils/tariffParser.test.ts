@@ -191,10 +191,28 @@ describe('computeSubscriptionBreakeven', () => {
     expect(elecRes.breakEvenKwh).toBe(80);
   });
 
-  it('returns not profitable when public/OCPI rate is already <= subscription rate', () => {
-    const tesla = SUBSCRIPTION_PLANS.find((p) => p.id === 'tesla')!;
-    const res = computeSubscriptionBreakeven(tesla, 0.22, DEFAULT_VEHICLE_PROFILE);
+  it('returns not profitable when a fixed-rate subscription exceeds a cheaper public rate', () => {
+    const electra = SUBSCRIPTION_PLANS.find((p) => p.id === 'electra')!;
+    const res = computeSubscriptionBreakeven(electra, 0.25, DEFAULT_VEHICLE_PROFILE);
     expect(res.isProfitable).toBe(false);
     expect(res.breakEvenKwh).toBeNull();
+  });
+
+  it('scales percentage-discount plans (Tesla -25%, Fastned -30%) dynamically with live public rate', () => {
+    const tesla = SUBSCRIPTION_PLANS.find((p) => p.id === 'tesla')!;
+    const offPeak = computeSubscriptionBreakeven(tesla, 0.23, DEFAULT_VEHICLE_PROFILE);
+    expect(offPeak.effectiveSubPricePerKwh).toBe(0.17);
+    expect(offPeak.isProfitable).toBe(true);
+    expect(offPeak.breakEvenKwh).toBe(167);
+
+    const peak = computeSubscriptionBreakeven(tesla, 0.61, DEFAULT_VEHICLE_PROFILE);
+    expect(peak.effectiveSubPricePerKwh).toBe(0.46);
+    expect(peak.isProfitable).toBe(true);
+    expect(peak.breakEvenKwh).toBe(67);
+
+    const fastned = SUBSCRIPTION_PLANS.find((p) => p.id === 'fastned')!;
+    const fastnedRes = computeSubscriptionBreakeven(fastned, 0.59, DEFAULT_VEHICLE_PROFILE);
+    expect(fastnedRes.effectiveSubPricePerKwh).toBe(0.41);
+    expect(fastnedRes.isProfitable).toBe(true);
   });
 });

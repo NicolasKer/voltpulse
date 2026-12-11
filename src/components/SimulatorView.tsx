@@ -458,8 +458,12 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     </button>
                   </div>
                   <div className="sub-detail-rates">
-                    <strong>{formatPriceKwh(plan.pricePerKwh, true)}</strong> vs{' '}
-                    <span>{formatPriceKwh(be.baselinePublicPerKwh, true)}</span> sans abo
+                    <strong>
+                      {plan.discountPercent ? '~' : ''}
+                      {formatPriceKwh(be.effectiveSubPricePerKwh, true)}
+                      {plan.discountPercent ? ` (-${plan.discountPercent} %)` : ''}
+                    </strong>{' '}
+                    vs <span>{formatPriceKwh(be.baselinePublicPerKwh, true)}</span> sans abo
                     {be.isProfitable && (
                       <strong className="accent-emerald-txt">
                         {' '}

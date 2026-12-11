@@ -9,7 +9,10 @@ import {
   ResolvedPrice,
   UserPriceOverride,
 } from '../types/charging';
-import { matchActiveSubscription } from '../data/networkTariffs';
+import {
+  computeEffectiveSubscriptionPrice,
+  matchActiveSubscription,
+} from '../data/networkTariffs';
 import {
   formatPriceKwh,
   getPriceTier,
@@ -361,18 +364,22 @@ export function applyPricingLayers(
 
     // 2. Active subscription beats OCPI / IRVE / network when cheaper (or when price unknown)
     const sub = matchActiveSubscription(st.brand, st.operator, activeSubscriptions);
+    const effectiveSubPrice = sub
+      ? computeEffectiveSubscriptionPrice(sub, basePrice.pricePerKwh)
+      : null;
     if (
       sub &&
-      (basePrice.pricePerKwh === null || sub.pricePerKwh < basePrice.pricePerKwh)
+      effectiveSubPrice !== null &&
+      (basePrice.pricePerKwh === null || effectiveSubPrice < basePrice.pricePerKwh)
     ) {
       return {
         ...st,
         resolvedPrice: {
           ...basePrice,
-          pricePerKwh: sub.pricePerKwh,
+          pricePerKwh: effectiveSubPrice,
           source: 'subscription',
           sourceLabel: `Abo ${sub.name.split(' ')[0]}`,
-          tier: getPriceTier(sub.pricePerKwh),
+          tier: getPriceTier(effectiveSubPrice),
           detailNote: `${sub.note} (abonnement actif)`,
           subscriptionPlanId: sub.id,
           subscriptionMonthlyEur: sub.monthlyPriceEur,

@@ -9,7 +9,10 @@ import {
   Ticket,
   Zap,
 } from 'lucide-react';
-import { findAvailableSubscriptionsForStation } from '../data/networkTariffs';
+import {
+  computeEffectiveSubscriptionPrice,
+  findAvailableSubscriptionsForStation,
+} from '../data/networkTariffs';
 import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
 import { ChargingStation, SortBy, VehicleProfile } from '../types/charging';
 import {
@@ -71,7 +74,8 @@ export const StationCard: React.FC<StationCardProps> = ({
       ? availablePlans.find(
           (p) =>
             resolvedPrice.pricePerKwh === null ||
-            p.pricePerKwh < resolvedPrice.pricePerKwh
+            computeEffectiveSubscriptionPrice(p, resolvedPrice.pricePerKwh) <
+              resolvedPrice.pricePerKwh
         ) ?? null
       : null;
   const hintBreakeven = hintPlan
@@ -222,7 +226,8 @@ export const StationCard: React.FC<StationCardProps> = ({
             )}
             {hintPlan && hintBreakeven && hintBreakeven.isProfitable && (
               <span className="spec-chip sub-hint-chip">
-                <Ticket size={11} aria-hidden="true" /> Abo {formatPriceKwh(hintPlan.pricePerKwh)} (
+                <Ticket size={11} aria-hidden="true" /> Abo {hintPlan.discountPercent ? '~' : ''}
+                {formatPriceKwh(hintBreakeven.effectiveSubPricePerKwh)} (
                 {hintPlan.monthlyLabel.replace('/mois', '/m')}) · ≥ {hintBreakeven.breakEvenKwh} kWh
               </span>
             )}

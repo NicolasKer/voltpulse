@@ -177,7 +177,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span className="sub-plan-info">
                   <strong>{plan.name}</strong>
                   <small>
-                    {formatPriceKwh(plan.pricePerKwh, true)} · {plan.monthlyLabel}
+                    {plan.discountPercent
+                      ? `-${plan.discountPercent} % (moy. ${formatPriceKwh(plan.pricePerKwh, true)})`
+                      : formatPriceKwh(plan.pricePerKwh, true)}{' '}
+                    · {plan.monthlyLabel}
                   </small>
                   {be.isProfitable && (
                     <small className="sub-plan-breakeven">

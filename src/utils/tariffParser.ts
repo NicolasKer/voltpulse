@@ -1,4 +1,5 @@
 import {
+  computeEffectiveSubscriptionPrice,
   NETWORK_TARIFFS,
   NetworkTariffRule,
   SubscriptionPlan,
@@ -451,6 +452,7 @@ export function estimateTotalCostWithDetour(
 export interface SubscriptionBreakeven {
   isProfitable: boolean;
   baselinePublicPerKwh: number;
+  effectiveSubPricePerKwh: number;
   savingsPerKwh: number;
   breakEvenKwh: number | null;
   breakEvenCharges: number | null;
@@ -464,13 +466,18 @@ export function computeSubscriptionBreakeven(
   vehicle: VehicleProfile
 ): SubscriptionBreakeven {
   const baselinePublicPerKwh = publicPricePerKwh ?? plan.referencePublicPerKwh;
+  const effectiveSubPricePerKwh = computeEffectiveSubscriptionPrice(
+    plan,
+    baselinePublicPerKwh
+  );
   const savingsPerKwh =
-    Math.round((baselinePublicPerKwh - plan.pricePerKwh) * 1000) / 1000;
+    Math.round((baselinePublicPerKwh - effectiveSubPricePerKwh) * 1000) / 1000;
 
   if (savingsPerKwh <= 0) {
     return {
       isProfitable: false,
       baselinePublicPerKwh,
+      effectiveSubPricePerKwh,
       savingsPerKwh: 0,
       breakEvenKwh: null,
       breakEvenCharges: null,
@@ -493,6 +500,7 @@ export function computeSubscriptionBreakeven(
   return {
     isProfitable: true,
     baselinePublicPerKwh,
+    effectiveSubPricePerKwh,
     savingsPerKwh,
     breakEvenKwh,
     breakEvenCharges,
