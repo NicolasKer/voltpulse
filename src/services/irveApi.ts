@@ -23,6 +23,9 @@ import {
 import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
 import { resolveActiveOcpiPrice } from './ocpiTariffApi';
 
+const DATAGOUV_STATIC_IRVE_URL =
+  'https://tabular-api.data.gouv.fr/api/resources/4ca78c71-4ea4-475d-bd3a-d4aef88f7bf8/data/';
+
 const ODRE_EXPORTS_URL =
   'https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/bornes-irve/exports/json';
 
@@ -53,7 +56,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v2_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v4_';
 
 interface CacheEntry {
   timestamp: number;
@@ -82,6 +85,39 @@ function extractCity(rec: RawIrveRecord): string {
   const match = addr.match(/\b\d{5}\s+([A-Za-zÀ-ÿ'’\- ]{2,})/);
   if (match) return match[1].trim();
   return '';
+}
+
+export function normalizeStationBrand(
+  rawBrand: string,
+  operator: string,
+  name: string,
+  pdcIds: string[]
+): string {
+  if (
+    pdcIds.some((id) => id.toUpperCase().startsWith('FRIZF')) ||
+    /izivia\s*fast/i.test(rawBrand) ||
+    /izivia\s*fast/i.test(name)
+  ) {
+    return 'IZIVIA Fast';
+  }
+  if (/^electra$/i.test(operator) || /^electra\b/i.test(rawBrand)) {
+    return 'ELECTRA';
+  }
+  if (rawBrand && !/^\d+$/.test(rawBrand)) {
+    return rawBrand;
+  }
+  return operator || 'Réseau indépendant';
+}
+
+export function isRestrictedPrivateAccess(
+  station: Pick<ChargingStation, 'conditionAcces' | 'paymentCb' | 'paymentActe'>
+): boolean {
+  const access = station.conditionAcces || '';
+  if (!/r[eé]serv[eé]|priv[eé]/i.test(access)) return false;
+  // QualiCharge national IRVE tags many open pay-as-you-go hubs (Electra, IONITY, Shell)
+  // as "Accès réservé" even though they accept public CB / ad-hoc payment.
+  if (station.paymentCb || station.paymentActe) return false;
+  return true;
 }
 
 function collectConnectors(rec: RawIrveRecord): ConnectorType[] {
@@ -149,9 +185,13 @@ export function aggregateIrveRecords(
     const distanceKm = haversineKm(centerLat, centerLon, lat, lon);
     if (distanceKm > radiusKm * 1.15) continue;
 
-    const brand = (first.nom_enseigne || '').trim();
+    const rawBrand = (first.nom_enseigne || '').trim();
     const operator = (first.nom_operateur || '').trim();
-    const name = (first.nom_station || brand || operator || 'Station de recharge').trim();
+    const name = (first.nom_station || rawBrand || operator || 'Station de recharge').trim();
+    const rowPdcIds = rows
+      .map((r) => (r.id_pdc_itinerance || '').trim())
+      .filter((id) => id.length > 0);
+    const brand = normalizeStationBrand(rawBrand, operator, name, rowPdcIds);
     const address = (first.adresse_station || '').trim();
     const city = extractCity(first);
 
@@ -245,7 +285,7 @@ export function aggregateIrveRecords(
     stations.push({
       id: stationId,
       name,
-      brand: brand || operator || 'Réseau indépendant',
+      brand,
       operator: operator || brand || 'Opérateur inconnu',
       address,
       city,
@@ -419,20 +459,26 @@ export function applyPricingLayers(
   });
 }
 
+function computeBbox(lat: number, lon: number, radiusKm: number) {
+  const latDelta = radiusKm / 111;
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const lonDelta = radiusKm / (111 * cosLat);
+
+  return {
+    minLat: (lat - latDelta).toFixed(5),
+    maxLat: (lat + latDelta).toFixed(5),
+    minLon: (lon - lonDelta).toFixed(5),
+    maxLon: (lon + lonDelta).toFixed(5),
+  };
+}
+
 function buildWhereClause(
   lat: number,
   lon: number,
   radiusKm: number,
   powerMode: PowerMode
 ): string {
-  const latDelta = radiusKm / 111;
-  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-  const lonDelta = radiusKm / (111 * cosLat);
-
-  const minLat = (lat - latDelta).toFixed(5);
-  const maxLat = (lat + latDelta).toFixed(5);
-  const minLon = (lon - lonDelta).toFixed(5);
-  const maxLon = (lon + lonDelta).toFixed(5);
+  const { minLat, maxLat, minLon, maxLon } = computeBbox(lat, lon, radiusKm);
 
   const clauses = [
     `consolidated_latitude >= ${minLat}`,
@@ -454,6 +500,82 @@ function buildWhereClause(
   }
 
   return clauses.join(' AND ');
+}
+
+async function fetchDatagouvStaticPage(
+  baseParams: URLSearchParams,
+  page: number,
+  signal?: AbortSignal
+): Promise<{ rows: RawIrveRecord[]; total: number }> {
+  const params = new URLSearchParams(baseParams);
+  params.set('page', String(page));
+  const res = await fetch(`${DATAGOUV_STATIC_IRVE_URL}?${params.toString()}`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Erreur API IRVE data.gouv (${res.status})`);
+  }
+  const payload = (await res.json()) as {
+    data?: RawIrveRecord[];
+    meta?: { total?: number };
+  };
+  return {
+    rows: Array.isArray(payload.data) ? payload.data : [],
+    total: typeof payload.meta?.total === 'number' ? payload.meta.total : 0,
+  };
+}
+
+async function fetchDatagouvStaticRows(
+  lat: number,
+  lon: number,
+  radiusKm: number,
+  powerMode: PowerMode,
+  signal?: AbortSignal
+): Promise<{ rows: RawIrveRecord[]; truncated: boolean }> {
+  const { minLat, maxLat, minLon, maxLon } = computeBbox(lat, lon, radiusKm);
+  const params = new URLSearchParams({
+    consolidated_latitude__greater: minLat,
+    consolidated_latitude__less: maxLat,
+    consolidated_longitude__greater: minLon,
+    consolidated_longitude__less: maxLon,
+    page_size: '200',
+  });
+
+  if (powerMode === 'ccs50') {
+    params.set('puissance_nominale__greater', '49.9');
+    params.set('prise_type_combo_ccs__exact', 'true');
+  } else if (powerMode === 'ccs150') {
+    params.set('puissance_nominale__greater', '149.9');
+    params.set('prise_type_combo_ccs__exact', 'true');
+  } else if (powerMode === 'ac') {
+    params.set('puissance_nominale__less', '50');
+    params.set('prise_type_2__exact', 'true');
+  }
+
+  const first = await fetchDatagouvStaticPage(params, 1, signal);
+  const totalPages = Math.min(
+    4,
+    Math.max(1, Math.ceil((first.total || first.rows.length) / 200))
+  );
+
+  const rows: RawIrveRecord[] = [...first.rows];
+  if (totalPages > 1) {
+    const restPages: number[] = [];
+    for (let p = 2; p <= totalPages; p++) restPages.push(p);
+    const settled = await Promise.allSettled(
+      restPages.map((p) => fetchDatagouvStaticPage(params, p, signal))
+    );
+    for (const outcome of settled) {
+      if (outcome.status === 'fulfilled') {
+        rows.push(...outcome.value.rows);
+      }
+    }
+  }
+
+  return {
+    rows,
+    truncated: first.total > 800,
+  };
 }
 
 function getCacheKey(lat: number, lon: number, radiusKm: number, powerMode: PowerMode): string {
@@ -527,28 +649,48 @@ export async function fetchStationsAround(
     }
   }
 
-  const where = buildWhereClause(lat, lon, radiusKm, powerMode);
-  const params = new URLSearchParams({
-    select: SELECT_FIELDS,
-    where,
-    limit: '800',
-  });
+  let rows: RawIrveRecord[] = [];
+  let truncated = false;
 
-  const url = `${ODRE_EXPORTS_URL}?${params.toString()}`;
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    throw new Error(`Erreur API IRVE (${res.status})`);
+  try {
+    const primary = await fetchDatagouvStaticRows(
+      lat,
+      lon,
+      radiusKm,
+      powerMode,
+      signal
+    );
+    rows = primary.rows;
+    truncated = primary.truncated;
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    const where = buildWhereClause(lat, lon, radiusKm, powerMode);
+    const params = new URLSearchParams({
+      select: SELECT_FIELDS,
+      where,
+      limit: '800',
+    });
+
+    const url = `${ODRE_EXPORTS_URL}?${params.toString()}`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) {
+      throw new Error(`Erreur API IRVE (${res.status})`);
+    }
+
+    const data = (await res.json()) as RawIrveRecord[];
+    rows = Array.isArray(data) ? data : [];
+    truncated = rows.length >= 800;
   }
 
-  const data = (await res.json()) as RawIrveRecord[];
-  const rows = Array.isArray(data) ? data : [];
   const stations = aggregateIrveRecords(rows, lat, lon, radiusKm);
   writeCached(cacheKey, stations);
 
   return {
     stations,
     fromCache: false,
-    truncated: rows.length >= 800,
+    truncated,
   };
 }
 

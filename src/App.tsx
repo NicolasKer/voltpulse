@@ -34,6 +34,7 @@ import {
   applyPricingLayers,
   fetchStationsAlongRoute,
   fetchStationsAround,
+  isRestrictedPrivateAccess,
 } from './services/irveApi';
 import {
   computeStationAvailability,
@@ -752,10 +753,7 @@ export const App: React.FC = () => {
     const isRouteActive = searchMode === 'route' && Boolean(activeRoute);
     const filtered = stationsEnriched.filter((st) => {
       if (!isRouteActive && st.distanceKm > filters.radiusKm) return false;
-      if (
-        filters.publicOnly &&
-        /r[eé]serv[eé]|priv[eé]/i.test(st.conditionAcces)
-      ) {
+      if (filters.publicOnly && isRestrictedPrivateAccess(st)) {
         return false;
       }
       if (filters.cbOnly && !st.paymentCb) return false;

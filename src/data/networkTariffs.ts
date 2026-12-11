@@ -33,9 +33,10 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     id: 'izivia-fast',
     displayName: 'Izivia Fast',
     patterns: ['izivia fast'],
+    acPerKwh: 0.30,
     dcFastPerKwh: 0.35,
     hpcPerKwh: 0.35,
-    note: 'Réf. publique Izivia Fast (0,35 €/kWh sans abo)',
+    note: 'IZIVIA Fast (McDonald’s) · 0,35 €/kWh sans abo (0,30 € en Happy Hours 9h–11h30 & 15h–18h)',
   },
   {
     id: 'tesla',
