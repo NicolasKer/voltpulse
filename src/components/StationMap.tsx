@@ -5,6 +5,7 @@ import { Crosshair, Search } from 'lucide-react';
 import { ChargingStation, DrivingRoute, GeoLocation } from '../types/charging';
 import { formatPriceKwh } from '../utils/tariffParser';
 import { clusterStationsByGrid } from '../utils/mapCluster';
+import { shouldRecenterMap } from '../utils/mapViewport';
 import { haversineKm } from '../services/irveApi';
 
 interface StationMapProps {
@@ -17,6 +18,8 @@ interface StationMapProps {
   onSelectStation: (station: ChargingStation) => void;
   onSearchArea: (lat: number, lon: number) => void;
   onRequestGps: () => void;
+  onUserPan?: () => void;
+  recenterTick?: number;
   isFullHeight?: boolean;
 }
 
@@ -30,6 +33,8 @@ export const StationMap: React.FC<StationMapProps> = ({
   onSelectStation,
   onSearchArea,
   onRequestGps,
+  onUserPan,
+  recenterTick = 0,
   isFullHeight = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -40,6 +45,11 @@ export const StationMap: React.FC<StationMapProps> = ({
   const centerMarkerRef = useRef<L.CircleMarker | null>(null);
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
+  const onUserPanRef = useRef(onUserPan);
+  onUserPanRef.current = onUserPan;
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const prevRecenterTickRef = useRef<number>(recenterTick);
 
   const queriedCenterRef = useRef<{ lat: number; lon: number }>({
     lat: center.lat,
@@ -82,6 +92,10 @@ export const StationMap: React.FC<StationMapProps> = ({
       setZoom(Math.round(map.getZoom()));
     });
 
+    map.on('dragstart', () => {
+      onUserPanRef.current?.();
+    });
+
     map.on('moveend', () => {
       const c = map.getCenter();
       const dist = haversineKm(
@@ -121,13 +135,11 @@ export const StationMap: React.FC<StationMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep queried-center dot styled without moving the camera when live GPS ticks arrive
   useEffect(() => {
-    const map = mapRef.current;
     const centerDot = centerMarkerRef.current;
-    if (!map || !centerDot) return;
+    if (!centerDot) return;
 
-    queriedCenterRef.current = { lat: center.lat, lon: center.lon };
-    setMovedCenter(null);
     centerDot.setLatLng([center.lat, center.lon]);
     const hideCenterDot =
       Boolean(route) ||
@@ -137,10 +149,33 @@ export const StationMap: React.FC<StationMapProps> = ({
       opacity: hideCenterDot ? 0 : 1,
       fillOpacity: hideCenterDot ? 0 : 1,
     });
-    if (!route) {
+  }, [center.lat, center.lon, userGpsPos, route]);
+
+  // Pan camera only when query coordinates change or the user explicitly triggers recenter
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const isExplicitRecenter = recenterTick !== prevRecenterTickRef.current;
+    prevRecenterTickRef.current = recenterTick;
+
+    queriedCenterRef.current = { lat: center.lat, lon: center.lon };
+    setMovedCenter(null);
+
+    const current = map.getCenter();
+    if (
+      shouldRecenterMap({
+        centerLat: center.lat,
+        centerLon: center.lon,
+        mapCenterLat: current.lat,
+        mapCenterLon: current.lng,
+        hasRoute: Boolean(routeRef.current),
+        isExplicitRecenter,
+      })
+    ) {
       map.setView([center.lat, center.lon], map.getZoom(), { animate: true });
     }
-  }, [center.lat, center.lon, userGpsPos, route]);
+  }, [center.lat, center.lon, recenterTick]);
 
   useEffect(() => {
     const map = mapRef.current;

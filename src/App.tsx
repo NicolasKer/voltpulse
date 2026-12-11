@@ -34,7 +34,6 @@ import {
   applyPricingLayers,
   fetchStationsAlongRoute,
   fetchStationsAround,
-  haversineKm,
 } from './services/irveApi';
 import {
   computeStationAvailability,
@@ -72,6 +71,7 @@ import {
   estimateTotalCostWithDetour,
   formatPriceKwh,
 } from './utils/tariffParser';
+import { shouldApplyBackgroundGpsToLocation } from './utils/mapViewport';
 import { StationMap } from './components/StationMap';
 import { StationCard } from './components/StationCard';
 import { StationDetailModal } from './components/StationDetailModal';
@@ -133,8 +133,13 @@ export const App: React.FC = () => {
   const [gpsStatus, setGpsStatus] = useState<
     'idle' | 'locating' | 'active' | 'denied' | 'insecure'
   >('idle');
+  const [recenterTick, setRecenterTick] = useState<number>(0);
   const locationRef = useRef<GeoLocation>(location);
   locationRef.current = location;
+  const userGpsPosRef = useRef(userGpsPos);
+  userGpsPosRef.current = userGpsPos;
+  const isExploringMapRef = useRef<boolean>(false);
+  const hasManualLocationRef = useRef<boolean>(false);
 
   // Dynamic availability state
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, PdcDynamicStatus>>({});
@@ -469,20 +474,42 @@ export const App: React.FC = () => {
   };
 
   const applyGpsCoords = useCallback(
-    async (lat: number, lon: number, accuracy: number | undefined, notify: boolean) => {
+    async (
+      lat: number,
+      lon: number,
+      accuracy: number | undefined,
+      options: { notify: boolean; explicit: boolean }
+    ) => {
       setUserGpsPos({ lat, lon, accuracy });
       setGpsStatus('active');
+
+      if (!options.explicit && (isExploringMapRef.current || hasManualLocationRef.current)) {
+        return;
+      }
+
+      if (options.explicit) {
+        isExploringMapRef.current = false;
+        hasManualLocationRef.current = false;
+        setRecenterTick((t) => t + 1);
+      }
+
       updateLocation({
         lat,
         lon,
         label: 'Ma position',
         source: 'gps',
       });
-      if (notify) {
+      if (options.notify) {
         showToast('📍 Position GPS détectée');
       }
       const city = await reverseGeocodeFrenchPlace(lat, lon);
-      if (city && locationRef.current.source === 'gps') {
+      if (
+        city &&
+        locationRef.current.source === 'gps' &&
+        !isExploringMapRef.current &&
+        Math.abs(locationRef.current.lat - lat) < 0.0001 &&
+        Math.abs(locationRef.current.lon - lon) < 0.0001
+      ) {
         updateLocation({
           lat,
           lon,
@@ -496,6 +523,23 @@ export const App: React.FC = () => {
 
   const requestGps = useCallback(
     (silent = false) => {
+      if (!silent) {
+        isExploringMapRef.current = false;
+        hasManualLocationRef.current = false;
+        const cachedGps = userGpsPosRef.current;
+        if (cachedGps) {
+          updateLocation({
+            lat: cachedGps.lat,
+            lon: cachedGps.lon,
+            label:
+              locationRef.current.source === 'gps'
+                ? locationRef.current.label
+                : 'Ma position',
+            source: 'gps',
+          });
+          setRecenterTick((t) => t + 1);
+        }
+      }
       if (!('geolocation' in navigator)) {
         setGpsStatus('denied');
         if (!silent) {
@@ -517,7 +561,7 @@ export const App: React.FC = () => {
             pos.coords.latitude,
             pos.coords.longitude,
             pos.coords.accuracy,
-            !silent
+            { notify: !silent, explicit: !silent }
           );
         },
         (err) => {
@@ -533,7 +577,7 @@ export const App: React.FC = () => {
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
       );
     },
-    [applyGpsCoords, showToast]
+    [applyGpsCoords, showToast, updateLocation]
   );
 
   // Auto-geolocate on startup when permitted or on first visit
@@ -584,14 +628,22 @@ export const App: React.FC = () => {
           lon: nextLon,
           accuracy: pos.coords.accuracy,
         });
-        const movedKm = haversineKm(
-          locationRef.current.lat,
-          locationRef.current.lon,
-          nextLat,
-          nextLon
-        );
-        if (movedKm >= 0.5) {
-          void applyGpsCoords(nextLat, nextLon, pos.coords.accuracy, false);
+        if (
+          shouldApplyBackgroundGpsToLocation({
+            isExploringMap: isExploringMapRef.current,
+            hasManualSelection: hasManualLocationRef.current,
+            currentLocationSource: locationRef.current.source ?? 'default',
+            currentLat: locationRef.current.lat,
+            currentLon: locationRef.current.lon,
+            nextLat,
+            nextLon,
+            minMoveKm: 0.5,
+          })
+        ) {
+          void applyGpsCoords(nextLat, nextLon, pos.coords.accuracy, {
+            notify: false,
+            explicit: false,
+          });
         }
       },
       () => {
@@ -1071,12 +1123,15 @@ export const App: React.FC = () => {
                             role="option"
                             className="autocomplete-item"
                             onClick={() => {
+                              hasManualLocationRef.current = true;
+                              isExploringMapRef.current = false;
                               updateLocation({
                                 lat: place.lat,
                                 lon: place.lon,
                                 label: place.city || place.label,
                                 source: 'search',
                               });
+                              setRecenterTick((t) => t + 1);
                               setSearchQuery('');
                               setSuggestions([]);
                             }}
@@ -1097,7 +1152,12 @@ export const App: React.FC = () => {
                           key={city.label}
                           type="button"
                           className={`city-chip${active ? ' active' : ''}`}
-                          onClick={() => updateLocation(city)}
+                          onClick={() => {
+                            hasManualLocationRef.current = true;
+                            isExploringMapRef.current = false;
+                            updateLocation(city);
+                            setRecenterTick((t) => t + 1);
+                          }}
                         >
                           {city.label}
                         </button>
@@ -1429,10 +1489,16 @@ export const App: React.FC = () => {
                 cheapestPrice={sectorStats.cheapest}
                 selectedStationId={selectedStationId}
                 onSelectStation={(st) => setSelectedStationId(st.id)}
-                onSearchArea={(lat, lon) =>
-                  updateLocation({ lat, lon, label: 'Zone carte', source: 'map' })
-                }
+                onSearchArea={(lat, lon) => {
+                  hasManualLocationRef.current = true;
+                  isExploringMapRef.current = false;
+                  updateLocation({ lat, lon, label: 'Zone carte', source: 'map' });
+                }}
                 onRequestGps={() => requestGps(false)}
+                onUserPan={() => {
+                  isExploringMapRef.current = true;
+                }}
+                recenterTick={recenterTick}
                 isFullHeight={viewMode === 'map'}
               />
             )}
