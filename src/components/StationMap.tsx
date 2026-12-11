@@ -42,7 +42,6 @@ export const StationMap: React.FC<StationMapProps> = ({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const gpsLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
-  const centerMarkerRef = useRef<L.CircleMarker | null>(null);
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
   const onUserPanRef = useRef(onUserPan);
@@ -80,13 +79,6 @@ export const StationMap: React.FC<StationMapProps> = ({
     const markersLayer = L.layerGroup().addTo(map);
     const gpsLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
-    const centerDot = L.circleMarker([center.lat, center.lon], {
-      radius: 7,
-      color: '#f8fafc',
-      weight: 2.5,
-      fillColor: '#06b6d4',
-      fillOpacity: 1,
-    }).addTo(map);
 
     map.on('zoomend', () => {
       setZoom(Math.round(map.getZoom()));
@@ -115,7 +107,6 @@ export const StationMap: React.FC<StationMapProps> = ({
     markersLayerRef.current = markersLayer;
     gpsLayerRef.current = gpsLayer;
     routeLayerRef.current = routeLayer;
-    centerMarkerRef.current = centerDot;
 
     const resizeObserver = new ResizeObserver(() => {
       map.invalidateSize();
@@ -129,27 +120,10 @@ export const StationMap: React.FC<StationMapProps> = ({
       markersLayerRef.current = null;
       gpsLayerRef.current = null;
       routeLayerRef.current = null;
-      centerMarkerRef.current = null;
     };
     // Initialize map once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Keep queried-center dot styled without moving the camera when live GPS ticks arrive
-  useEffect(() => {
-    const centerDot = centerMarkerRef.current;
-    if (!centerDot) return;
-
-    centerDot.setLatLng([center.lat, center.lon]);
-    const hideCenterDot =
-      Boolean(route) ||
-      (userGpsPos !== null &&
-        haversineKm(userGpsPos.lat, userGpsPos.lon, center.lat, center.lon) < 0.2);
-    centerDot.setStyle({
-      opacity: hideCenterDot ? 0 : 1,
-      fillOpacity: hideCenterDot ? 0 : 1,
-    });
-  }, [center.lat, center.lon, userGpsPos, route]);
 
   // Pan camera only when query coordinates change or the user explicitly triggers recenter
   useEffect(() => {
