@@ -14,7 +14,7 @@ import {
   findAvailableSubscriptionsForStation,
 } from '../data/networkTariffs';
 import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
-import { ChargingStation, SortBy, VehicleProfile } from '../types/charging';
+import { ChargingStation, PowerMode, SortBy, VehicleProfile } from '../types/charging';
 import {
   computeSubscriptionBreakeven,
   estimateChargeSession,
@@ -35,6 +35,7 @@ interface StationCardProps {
   isCheapest: boolean;
   isLoadingAvailability?: boolean;
   sortBy?: SortBy;
+  powerMode?: PowerMode;
   onSelect: (station: ChargingStation) => void;
   onToggleFavorite: (station: ChargingStation) => void;
 }
@@ -46,6 +47,7 @@ export const StationCard: React.FC<StationCardProps> = ({
   isCheapest,
   isLoadingAvailability = false,
   sortBy = 'price',
+  powerMode = 'all',
   onSelect,
   onToggleFavorite,
 }) => {
@@ -114,6 +116,14 @@ export const StationCard: React.FC<StationCardProps> = ({
   );
   const isOutOfService = availability?.status === 'out_of_service';
   const isOccupiedFull = availability?.status === 'occupied';
+  const pdcScopeSuffix =
+    powerMode === 'ccs50'
+      ? ' rapides'
+      : powerMode === 'ccs150'
+      ? ' ultra'
+      : powerMode === 'ac'
+      ? ' AC'
+      : '';
 
   return (
     <article
@@ -231,11 +241,11 @@ export const StationCard: React.FC<StationCardProps> = ({
               <span className={`avail-pill avail-${availability.status}`}>
                 <span className="avail-pill-dot" aria-hidden="true" />
                 {availability.status === 'available'
-                  ? `${availability.availableCount}/${availability.totalCount} libre${
+                  ? `${availability.availableCount}/${availability.totalCount}${pdcScopeSuffix} libre${
                       availability.availableCount > 1 ? 's' : ''
                     }`
                   : availability.status === 'occupied'
-                  ? `Complet (0/${availability.totalCount})`
+                  ? `Complet (0/${availability.totalCount}${pdcScopeSuffix})`
                   : 'Hors service'}
               </span>
             ) : availability && availability.staleCount > 0 ? (
@@ -259,6 +269,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             {!(availability && availability.knownCount > 0) && (
               <span className="spec-chip">
                 {formatCount(station.pointCount, 'borne', 'bornes')}
+                {pdcScopeSuffix}
               </span>
             )}
             {station.paymentCb && (

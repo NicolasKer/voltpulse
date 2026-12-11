@@ -59,15 +59,30 @@ export const StationMap: React.FC<StationMapProps> = ({
   routeRef.current = route;
   const prevRecenterTickRef = useRef<number>(recenterTick);
   const lastFitSigRef = useRef<string>('');
-  const [isTouchViewport] = useState<boolean>(() => {
+  const [isTouchViewport, setIsTouchViewport] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
-      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) ||
       window.innerWidth <= 768
     );
   });
   const [touchUnlocked, setTouchUnlocked] = useState<boolean>(false);
   const isMapDragLocked = !isFullHeight && isTouchViewport && !touchUnlocked;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia?.('(pointer: coarse)');
+    const syncViewport = () => {
+      setIsTouchViewport(Boolean(mq?.matches) || window.innerWidth <= 768);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    mq?.addEventListener?.('change', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      mq?.removeEventListener?.('change', syncViewport);
+    };
+  }, []);
 
   const queriedCenterRef = useRef<{ lat: number; lon: number }>({
     lat: center.lat,
@@ -80,12 +95,14 @@ export const StationMap: React.FC<StationMapProps> = ({
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
+    const initialZoom = targetZoomForRadius(radiusKm);
     const map = L.map(el, {
       center: [center.lat, center.lon],
-      zoom: 12,
+      zoom: initialZoom,
       zoomControl: false,
       attributionControl: true,
     });
+    setZoom(initialZoom);
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -257,27 +274,20 @@ export const StationMap: React.FC<StationMapProps> = ({
     }
   }, [isMapDragLocked]);
 
-  // Fit visible stations in viewport when center/filters/stations refresh automatically
+  // Keep map centered & zoomed appropriately for radius without zooming out to ~80 km on compact mobile map
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || routeRef.current || stations.length === 0) return;
+    if (!map || routeRef.current) return;
 
-    const sig = `${center.lat.toFixed(4)}_${center.lon.toFixed(4)}_${radiusKm}_${recenterTick}_${stations.length}`;
+    const sig = `${center.lat.toFixed(4)}_${center.lon.toFixed(4)}_${radiusKm}_${recenterTick}`;
     if (sig === lastFitSigRef.current) return;
     lastFitSigRef.current = sig;
 
     if (movedCenter) return;
-    const sample = stations.slice(0, 60);
-    const bounds = L.latLngBounds([
-      [center.lat, center.lon],
-      ...sample.map((s) => [s.lat, s.lon] as [number, number]),
-    ]);
-    map.fitBounds(bounds, {
-      padding: [36, 36],
-      maxZoom: targetZoomForRadius(radiusKm),
+    map.setView([center.lat, center.lon], targetZoomForRadius(radiusKm), {
       animate: false,
     });
-  }, [stations, center.lat, center.lon, radiusKm, recenterTick, movedCenter]);
+  }, [center.lat, center.lon, radiusKm, recenterTick, movedCenter]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -412,7 +422,9 @@ export const StationMap: React.FC<StationMapProps> = ({
 
   return (
     <div
-      className={`map-region${isFullHeight ? ' full-height' : ''}`}
+      className={`map-region${isFullHeight ? ' full-height' : ''}${
+        isMapDragLocked ? ' is-drag-locked' : ''
+      }`}
       role="region"
       aria-label="Carte interactive des bornes de recharge et tarifs au kWh"
       tabIndex={0}

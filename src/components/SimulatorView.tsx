@@ -235,11 +235,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             <label htmlFor="custom-tariff-input">Tester un tarif (€/kWh)</label>
             <input
               id="custom-tariff-input"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step="0.01"
-              min="0"
-              max="3"
               value={customTariff}
               onChange={(e) => setCustomTariff(e.target.value)}
             />

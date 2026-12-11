@@ -856,6 +856,8 @@ a:focus-visible {
 /* ==================== LEAFLET MAP & PRICE PILLS ==================== */
 .map-region {
   position: relative;
+  z-index: 1;
+  isolation: isolate;
   height: 290px;
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -880,7 +882,7 @@ a:focus-visible {
   top: 0.65rem;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 500;
+  z-index: 1001;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -899,7 +901,7 @@ a:focus-visible {
   position: absolute;
   bottom: 5.1rem;
   right: 0.65rem;
-  z-index: 500;
+  z-index: 1001;
   width: 40px;
   height: 40px;
   border-radius: 10px;
@@ -917,7 +919,7 @@ a:focus-visible {
   position: absolute;
   bottom: 0.65rem;
   left: 0.65rem;
-  z-index: 500;
+  z-index: 1001;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -935,6 +937,10 @@ a:focus-visible {
 .map-lock-btn.unlocked {
   border-color: var(--accent-cyan);
   color: #67e8f9;
+}
+
+.map-region.is-drag-locked .leaflet-container {
+  touch-action: pan-y !important;
 }
 
 /* Leaflet dark styling overrides */
@@ -2553,7 +2559,7 @@ dialog::backdrop {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 35;
+  z-index: 60;
   max-width: 680px;
   margin: 0 auto;
   display: grid;

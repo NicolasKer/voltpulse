@@ -91,6 +91,7 @@ export interface PowerPriceTier {
   powerKw: number;
   pointCount: number;
   connectors: ConnectorType[];
+  pdcIds?: string[];
   resolvedPrice: ResolvedPrice;
 }
 

@@ -69,7 +69,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v7_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v9_';
 
 interface CacheEntry {
   timestamp: number;
@@ -97,6 +97,11 @@ function extractCity(rec: RawIrveRecord): string {
   const addr = fixMojibake(rec.adresse_station || '');
   const match = addr.match(/\b\d{5}\s+([A-Za-zÀ-ÿ'’\- ]{2,})/);
   if (match) return toFrenchTitleCase(match[1].trim());
+  const stationName = fixMojibake(rec.nom_station || '').trim();
+  const nameCityMatch = stationName.match(
+    /^([A-ZÀ-Ÿ][A-Za-zÀ-ÿ'’\- ]{1,35}),\s*France\b/i
+  );
+  if (nameCityMatch) return toFrenchTitleCase(nameCityMatch[1].trim());
   return '';
 }
 
@@ -140,13 +145,24 @@ export function normalizeStationBrand(
   if (/power\s*dot/i.test(cleanBrand) || /power\s*dot/i.test(cleanOp)) {
     return 'Powerdot';
   }
-  if (cleanBrand && !/^\d+$/.test(cleanBrand) && !isRawTechnicalName(cleanBrand)) {
+  if (/qwello/i.test(cleanBrand) || /qwello/i.test(cleanOp) || /qwello/i.test(cleanName)) {
+    return 'Qwello';
+  }
+  const isSiteCodeBrand = (val: string): boolean =>
+    /^(?:[A-Za-z]+[-_])?[A-Za-z]{2,4}\d{2,4}(?:\s*[-–]|$)/i.test(val) ||
+    /^[A-Z]{2}\*/i.test(val);
+  if (
+    cleanBrand &&
+    !/^\d+$/.test(cleanBrand) &&
+    !isRawTechnicalName(cleanBrand) &&
+    !isSiteCodeBrand(cleanBrand)
+  ) {
     return cleanBrand;
   }
-  if (cleanOp && !isRawTechnicalName(cleanOp)) {
+  if (cleanOp && !isRawTechnicalName(cleanOp) && !isSiteCodeBrand(cleanOp)) {
     return cleanOp;
   }
-  return cleanOp || 'Réseau indépendant';
+  return 'Réseau indépendant';
 }
 
 export function isRestrictedPrivateAccess(
@@ -180,15 +196,23 @@ function collectConnectors(rec: RawIrveRecord): ConnectorType[] {
 }
 
 function pickPrimaryResolvedPrice(tiers: PowerPriceTier[]): ResolvedPrice {
-  const known = tiers
-    .filter((t) => t.resolvedPrice.pricePerKwh !== null)
-    .sort((a, b) => {
-      const pa = a.resolvedPrice.pricePerKwh ?? 999;
-      const pb = b.resolvedPrice.pricePerKwh ?? 999;
-      if (pa !== pb) return pa - pb;
-      return b.powerKw - a.powerKw;
-    });
+  const hasFastTier = tiers.some((t) => t.powerKw >= 50);
+  const pool = hasFastTier ? tiers.filter((t) => t.powerKw >= 50) : tiers;
+  const sortKnown = (list: PowerPriceTier[]) =>
+    list
+      .filter((t) => t.resolvedPrice.pricePerKwh !== null)
+      .sort((a, b) => {
+        const pa = a.resolvedPrice.pricePerKwh ?? 999;
+        const pb = b.resolvedPrice.pricePerKwh ?? 999;
+        if (pa !== pb) return pa - pb;
+        return b.powerKw - a.powerKw;
+      });
+  const known = sortKnown(pool);
   if (known.length > 0) return known[0].resolvedPrice;
+  if (hasFastTier) {
+    const anyKnown = sortKnown(tiers);
+    if (anyKnown.length > 0) return anyKnown[0].resolvedPrice;
+  }
   const sortedByPower = [...tiers].sort((a, b) => b.powerKw - a.powerKw);
   return sortedByPower[0].resolvedPrice;
 }
@@ -336,7 +360,7 @@ export function aggregateIrveRecords(
     const rawOps = rows
       .map((r) => stripRoamingOperatorSuffix(fixMojibake(r.nom_operateur || '')).trim())
       .filter(Boolean);
-    const operator = rawOps.find((op) => !isRawTechnicalName(op)) || rawOps[0] || brand;
+    const operator = rawOps.find((op) => !isRawTechnicalName(op)) || brand;
 
     const city = rows.map((r) => extractCity(r)).find((c) => c.length > 0) || '';
     const postalCode =
@@ -378,6 +402,7 @@ export function aggregateIrveRecords(
         powerKw: number;
         pointCount: number;
         connectors: Set<ConnectorType>;
+        pdcIds: Set<string>;
         rawTariff: string | null;
         anyFree: boolean;
       }
@@ -407,6 +432,7 @@ export function aggregateIrveRecords(
       if (bucket) {
         bucket.pointCount += 1;
         conns.forEach((c) => bucket.connectors.add(c));
+        if (pdcId) bucket.pdcIds.add(pdcId);
         if (!bucket.rawTariff && tStr) bucket.rawTariff = tStr;
         if (rowFree) bucket.anyFree = true;
       } else {
@@ -414,6 +440,7 @@ export function aggregateIrveRecords(
           powerKw: kw,
           pointCount: 1,
           connectors: new Set(conns),
+          pdcIds: new Set(pdcId ? [pdcId] : []),
           rawTariff: tStr,
           anyFree: rowFree,
         });
@@ -436,6 +463,7 @@ export function aggregateIrveRecords(
           powerKw: b.powerKw,
           pointCount: b.pointCount,
           connectors: Array.from(b.connectors),
+          pdcIds: Array.from(b.pdcIds),
           resolvedPrice: resolved,
         };
       })
@@ -532,27 +560,43 @@ export function applyPricingLayers(
       };
     }
 
-    // Check live OCPI tariff from QualiCharge (prefer most recently updated feed, breaking ties by lowest active price)
-    let bestOcpi: OcpiTariffEvaluation | null = null;
-    let bestOcpiUpdatedMs = -1;
-    let bestOcpiPrice = Infinity;
-    if (!st.isFree && st.pdcIds.length > 0) {
-      for (const pdcId of st.pdcIds) {
+    // Check live OCPI tariff from QualiCharge.
+    // For multi-power fast-DC hubs (>= 50 kW), match fast-tier PDCs first so an ancillary 22 kW AC price
+    // never overrides the headline fast-DC tariff when switching from "Rapide" to "Toutes".
+    const pickBestOcpiFromPool = (pool: string[]): OcpiTariffEvaluation | null => {
+      let best: OcpiTariffEvaluation | null = null;
+      let bestUpdatedMs = -1;
+      let bestPrice = Infinity;
+      for (const pdcId of pool) {
         const cand = ocpiIndex[pdcId];
         if (!cand) continue;
         const candUpdatedMs = cand.updatedAt ? Date.parse(cand.updatedAt) : 0;
         const validUpdatedMs = Number.isFinite(candUpdatedMs) ? candUpdatedMs : 0;
         const candPrice = resolveActiveOcpiPrice(cand, nowDate).pricePerKwh;
         if (
-          !bestOcpi ||
-          validUpdatedMs > bestOcpiUpdatedMs ||
-          (validUpdatedMs === bestOcpiUpdatedMs && candPrice < bestOcpiPrice)
+          !best ||
+          validUpdatedMs > bestUpdatedMs ||
+          (validUpdatedMs === bestUpdatedMs && candPrice < bestPrice)
         ) {
-          bestOcpi = cand;
-          bestOcpiUpdatedMs = validUpdatedMs;
-          bestOcpiPrice = candPrice;
+          best = cand;
+          bestUpdatedMs = validUpdatedMs;
+          bestPrice = candPrice;
         }
       }
+      return best;
+    };
+
+    let bestOcpi: OcpiTariffEvaluation | null = null;
+    if (!st.isFree && st.pdcIds.length > 0) {
+      const fastTierPdcIds =
+        st.maxPowerKw >= 50
+          ? st.tiers
+              .filter((t) => t.powerKw >= 50)
+              .flatMap((t) => t.pdcIds ?? [])
+          : [];
+      bestOcpi =
+        (fastTierPdcIds.length > 0 ? pickBestOcpiFromPool(fastTierPdcIds) : null) ??
+        pickBestOcpiFromPool(st.pdcIds);
     }
 
     let basePrice = st.resolvedPrice;

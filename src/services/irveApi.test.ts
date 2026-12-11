@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aggregateIrveRecords,
+  applyPricingLayers,
   isRestrictedPrivateAccess,
   normalizeStationBrand,
 } from './irveApi';
@@ -57,6 +58,21 @@ describe('normalizeStationBrand & IZIVIA Fast aggregation', () => {
     expect(
       normalizeStationBrand('Electra Rennes - CC Grand Quartier', 'Electra', 'Electra Rennes - CC Grand Quartier', ['FRELCEWXMC'])
     ).toBe('ELECTRA');
+    expect(
+      normalizeStationBrand('FR*ETI', 'FR*ETI', 'FR*ETI', ['FRETI123'])
+    ).toBe('Réseau indépendant');
+    expect(
+      normalizeStationBrand('Qwello GmbH', 'Qwello France SAS', 'Qwello GmbH', ['FRQWE123'])
+    ).toBe('Qwello');
+    expect(
+      normalizeStationBrand('DEC04 - 110 Rue Emile Zola', 'IZIVIA', 'DEC04 - 110 Rue Emile Zola', ['FRIZV1'])
+    ).toBe('IZIVIA');
+    expect(
+      normalizeStationBrand('VIL10 - Charpennes', 'LY*', 'VIL10 - Charpennes', ['FRLY1'])
+    ).toBe('Réseau indépendant');
+    expect(
+      normalizeStationBrand('SFS01 - Centre-Gare', '', 'SFS01 - Centre-Gare', ['FR1'])
+    ).toBe('Réseau indépendant');
   });
 });
 
@@ -226,5 +242,80 @@ describe('deduplication, test filtering, and strict radius', () => {
         name: 'IKEA Rennes Parking Collaborateurs',
       })
     ).toBe(true);
+  });
+
+  it('extracts city from Tesla "Rennes, France - Cleunay" names and keeps fast-DC OCPI headline price on mixed AC/DC hubs', () => {
+    const records: RawIrveRecord[] = [
+      {
+        id_station_itinerance: 'FRTSLREN01',
+        id_pdc_itinerance: 'FRTSLREN011',
+        nom_station: 'Rennes, France - Cleunay',
+        nom_enseigne: 'Tesla Supercharger',
+        nom_operateur: 'Tesla France',
+        adresse_station: '85, Rue Jules Vallès',
+        consolidated_latitude: 48.1008,
+        consolidated_longitude: -1.7061,
+        puissance_nominale: 250,
+        prise_type_combo_ccs: true,
+      },
+      {
+        id_station_itinerance: 'FRCARALMA',
+        id_pdc_itinerance: 'FRCARALMA_AC22',
+        nom_station: 'Carrefour Rennes Alma',
+        nom_enseigne: 'Carrefour Energies',
+        nom_operateur: 'Carrefour',
+        adresse_station: '1 Avenue du Canada, 35200 Rennes',
+        consolidated_latitude: 48.0819,
+        consolidated_longitude: -1.6815,
+        puissance_nominale: 22,
+        prise_type_2: true,
+      },
+      {
+        id_station_itinerance: 'FRCARALMA',
+        id_pdc_itinerance: 'FRCARALMA_DC150',
+        nom_station: 'Carrefour Rennes Alma',
+        nom_enseigne: 'Carrefour Energies',
+        nom_operateur: 'Carrefour',
+        adresse_station: '1 Avenue du Canada, 35200 Rennes',
+        consolidated_latitude: 48.0819,
+        consolidated_longitude: -1.6815,
+        puissance_nominale: 150,
+        prise_type_combo_ccs: true,
+      },
+    ];
+
+    const raw = aggregateIrveRecords(records, 48.1, -1.69, 10);
+    expect(raw).toHaveLength(2);
+
+    const tesla = raw.find((s) => s.id === 'FRTSLREN01')!;
+    expect(tesla.city).toBe('Rennes');
+    expect(tesla.address).toBe('85 Rue Jules Vallès, Rennes');
+
+    const ocpiIndex = {
+      FRCARALMA_AC22: {
+        currentPricePerKwh: 0.36,
+        minPricePerKwh: 0.36,
+        maxPricePerKwh: 0.36,
+        flatFeeEur: null,
+        hasTimeOfDay: false,
+        partyId: 'CAR',
+        updatedAt: '2026-12-11T10:00:00Z',
+        tariffUrl: null,
+      },
+      FRCARALMA_DC150: {
+        currentPricePerKwh: 0.49,
+        minPricePerKwh: 0.49,
+        maxPricePerKwh: 0.49,
+        flatFeeEur: null,
+        hasTimeOfDay: false,
+        partyId: 'CAR',
+        updatedAt: '2026-12-11T10:00:00Z',
+        tariffUrl: null,
+      },
+    };
+
+    const enriched = applyPricingLayers(raw, {}, [], ocpiIndex);
+    const alma = enriched.find((s) => s.id === 'FRCARALMA')!;
+    expect(alma.resolvedPrice.pricePerKwh).toBe(0.49);
   });
 });

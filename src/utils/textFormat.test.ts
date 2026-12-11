@@ -24,6 +24,9 @@ describe('fixMojibake & toFrenchTitleCase', () => {
     expect(toFrenchTitleCase('Espa. Perfomance III')).toBe('Espace Performance III');
     expect(toFrenchTitleCase('Vaulx en Velin')).toBe('Vaulx-en-Velin');
     expect(toFrenchTitleCase('St Gregoire')).toBe('Saint-Grégoire');
+    expect(toFrenchTitleCase('Saint Grégoire')).toBe('Saint-Grégoire');
+    expect(toFrenchTitleCase('Geveze')).toBe('Gévezé');
+    expect(toFrenchTitleCase('Vaulx en Vexin')).toBe('Vaulx-en-Velin');
     expect(toFrenchTitleCase('le Mans')).toBe('Le Mans');
   });
 });
@@ -44,8 +47,26 @@ describe('cleanStationAddress & isPostalGeoPlausible', () => {
     );
     expect(cleanStationAddress('1390 Tramoyes')).toBe('01390 Tramoyes');
     expect(cleanStationAddress('4001 Rue de la Belle-Epine, 35132 Vezin-le-Coquet')).toBe(
-      '4001 Rue de la Belle-Epine, 35132 Vezin-le-Coquet'
+      '4001 Rue de la Belle-Épine, 35132 Vezin-le-Coquet'
     );
+    expect(cleanStationAddress('5588 Centre de Contrôle Technique, 35760 Saint Grégoire')).toBe(
+      'Centre de Contrôle Technique, 35760 Saint-Grégoire'
+    );
+    expect(cleanStationAddress('Route du Meuble_D637, 35520 Melesse')).toBe(
+      'Route du Meuble D637, 35520 Melesse'
+    );
+    expect(cleanStationAddress('Rue Pasteur 34, 69300 Caluire')).toBe(
+      '34 Rue Pasteur, 69300 Caluire'
+    );
+    expect(cleanStationAddress('34 Rue Pasteur 69bordeaux')).toBe('34 Rue Pasteur');
+    expect(cleanStationAddress('Av Franklin Roosevelt 243')).toBe('243 Av Franklin Roosevelt');
+    expect(cleanStationAddress('Avenue M Cachin 32')).toBe('32 Avenue M Cachin');
+    expect(cleanStationAddress('Rue Newton(ZA Ecoparc) 8')).toBe('8 Rue Newton (ZA Ecoparc)');
+    expect(cleanStationAddress('85, Rue Jules Vallès')).toBe('85 Rue Jules Vallès');
+    expect(cleanStationAddress('Rue du Manoir de Servigné, 35132, Vezin-le-Coquet')).toBe(
+      'Rue du Manoir de Servigné, 35132 Vezin-le-Coquet'
+    );
+    expect(cleanStationAddress('Rue du 8 Mai 1945')).toBe('Rue du 8 Mai 1945');
     expect(cleanStationAddress('46PJ+XR Pacé')).toBe('');
     expect(cleanStationAddress('-')).toBe('');
     expect(cleanStationAddress(null)).toBe('');
@@ -83,10 +104,30 @@ describe('isTestStationRecord & formatReadableStationName', () => {
     expect(isRawTechnicalName('Chm01')).toBe(true);
     expect(isRawTechnicalName('Voirie Publique')).toBe(true);
     expect(isRawTechnicalName('Qwello France SAS')).toBe(true);
+    expect(isRawTechnicalName('Qwello GmbH')).toBe(true);
+    expect(isRawTechnicalName('Brn03')).toBe(true);
+    expect(isRawTechnicalName('Sigerly-Chp02')).toBe(true);
+    expect(isRawTechnicalName('LY*')).toBe(true);
+
+    expect(
+      formatReadableStationName('FRC03 -CHEMIN DES AUBÉPINES', 'SIGERLy', '', 'Francheville')
+    ).toBe('Chemin des Aubépines');
 
     expect(
       formatReadableStationName('FR*Y55', 'Freshmile | FR*Y55', '12 Rue de Paris', 'Lyon')
     ).toBe('Freshmile — 12 Rue de Paris, Lyon');
+    expect(
+      formatReadableStationName('Vil10 - Centre', 'Villeurbanne', '4 Rue du Centre', 'Villeurbanne')
+    ).toBe('Villeurbanne — Centre, Villeurbanne');
+    expect(
+      formatReadableStationName('Sigerly-Chp02', 'SIGERLy', '10 Avenue Jean Jaurès', 'Chaponost')
+    ).toBe('SIGERLy — 10 Avenue Jean Jaurès, Chaponost');
+    expect(
+      formatReadableStationName('Fr-Denis-Materiaux-Saint-Jacques-de-la-Lande', 'EDF', '', 'Saint-Jacques-de-la-Lande')
+    ).toBe('Denis Matériaux Saint-Jacques-de-la-Lande');
+    expect(
+      formatReadableStationName('50five-S Fr-35000 Rennes - Stade', '50five', '', 'Rennes')
+    ).toBe('50five — Rennes - Stade');
     expect(
       formatReadableStationName('Speedy Public_rennes', 'Speedy', '', 'Rennes')
     ).toBe('Speedy Public Rennes');

@@ -232,24 +232,17 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               );
             })}
           </div>
-          {hourlyInfo?.nextCheaperSlot && (
-            <p className="hourly-next-tip">
-              Tarif plus bas :{' '}
-              <strong>
-                {formatPriceKwh(hourlyInfo.nextCheaperSlot.pricePerKwh, true)}
-              </strong>{' '}
-              à partir de {hourlyInfo.nextCheaperSlot.startLabel}
-              {dailyCheapestSlot &&
-                dailyCheapestSlot.pricePerKwh < hourlyInfo.nextCheaperSlot.pricePerKwh - 0.004 && (
-                  <>
-                    {' '}
-                    (min.{' '}
-                    <strong>{formatPriceKwh(dailyCheapestSlot.pricePerKwh, true)}</strong> dès{' '}
-                    {dailyCheapestSlot.startLabel})
-                  </>
-                )}
-            </p>
-          )}
+          {dailyCheapestSlot &&
+            resolvedPrice.pricePerKwh !== null &&
+            dailyCheapestSlot.pricePerKwh < resolvedPrice.pricePerKwh - 0.004 && (
+              <p className="hourly-next-tip">
+                Tarif le plus bas :{' '}
+                <strong>
+                  {formatPriceKwh(dailyCheapestSlot.pricePerKwh, true)}
+                </strong>{' '}
+                dès {dailyCheapestSlot.startLabel}
+              </p>
+            )}
         </section>
       )}
 

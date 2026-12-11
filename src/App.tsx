@@ -122,6 +122,7 @@ export const App: React.FC = () => {
   );
 
   const [rawStations, setRawStations] = useState<ChargingStation[]>([]);
+  const [localRawStations, setLocalRawStations] = useState<ChargingStation[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isTruncated, setIsTruncated] = useState<boolean>(false);
@@ -168,7 +169,9 @@ export const App: React.FC = () => {
   const userGpsPosRef = useRef(userGpsPos);
   userGpsPosRef.current = userGpsPos;
   const isExploringMapRef = useRef<boolean>(false);
-  const hasManualLocationRef = useRef<boolean>(false);
+  const hasManualLocationRef = useRef<boolean>(
+    location.source === 'search' || location.source === 'city' || location.source === 'map'
+  );
 
   // Dynamic availability state
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, PdcDynamicStatus>>({});
@@ -272,23 +275,26 @@ export const App: React.FC = () => {
             .then((idx) => setOcpiIndex(idx))
             .catch(() => {});
         }
-        const res =
-          searchMode === 'route' && activeRoute
-            ? await fetchStationsAlongRoute(
-                activeRoute,
-                corridorKm,
-                filters.powerMode,
-                controller.signal
-              )
-            : await fetchStationsAround(
-                location.lat,
-                location.lon,
-                filters.radiusKm,
-                filters.powerMode,
-                controller.signal,
-                bypassCache
-              );
+        const isRouteQuery = searchMode === 'route' && Boolean(activeRoute);
+        const res = isRouteQuery && activeRoute
+          ? await fetchStationsAlongRoute(
+              activeRoute,
+              corridorKm,
+              filters.powerMode,
+              controller.signal
+            )
+          : await fetchStationsAround(
+              location.lat,
+              location.lon,
+              filters.radiusKm,
+              filters.powerMode,
+              controller.signal,
+              bypassCache
+            );
         setRawStations(res.stations);
+        if (!isRouteQuery) {
+          setLocalRawStations(res.stations);
+        }
         setIsTruncated(res.truncated);
         setLastSyncAt(new Date());
         return true;
@@ -327,23 +333,26 @@ export const App: React.FC = () => {
       setIsLoading(true);
       setFetchError(null);
       try {
-        const res =
-          searchMode === 'route' && activeRoute
-            ? await fetchStationsAlongRoute(
-                activeRoute,
-                corridorKm,
-                filters.powerMode,
-                controller.signal
-              )
-            : await fetchStationsAround(
-                location.lat,
-                location.lon,
-                filters.radiusKm,
-                filters.powerMode,
-                controller.signal
-              );
+        const isRouteQuery = searchMode === 'route' && Boolean(activeRoute);
+        const res = isRouteQuery && activeRoute
+          ? await fetchStationsAlongRoute(
+              activeRoute,
+              corridorKm,
+              filters.powerMode,
+              controller.signal
+            )
+          : await fetchStationsAround(
+              location.lat,
+              location.lon,
+              filters.radiusKm,
+              filters.powerMode,
+              controller.signal
+            );
         if (!active) return;
         setRawStations(res.stations);
+        if (!isRouteQuery) {
+          setLocalRawStations(res.stations);
+        }
         setIsTruncated(res.truncated);
         setLastSyncAt(new Date());
       } catch (err) {
@@ -660,6 +669,10 @@ export const App: React.FC = () => {
         setRecenterTick((t) => t + 1);
       }
 
+      searchSeqRef.current += 1;
+      selectedQueryRef.current = '';
+      setSearchQuery('');
+      setSuggestions([]);
       updateLocation({
         lat,
         lon,
@@ -693,6 +706,10 @@ export const App: React.FC = () => {
       if (!silent) {
         isExploringMapRef.current = false;
         hasManualLocationRef.current = false;
+        searchSeqRef.current += 1;
+        selectedQueryRef.current = '';
+        setSearchQuery('');
+        setSuggestions([]);
         const cachedGps = userGpsPosRef.current;
         if (cachedGps) {
           updateLocation({
@@ -1049,6 +1066,56 @@ export const App: React.FC = () => {
     vehicle,
     location.lat,
     location.lon,
+  ]);
+
+  const simulatorStations = useMemo(() => {
+    if (searchMode !== 'route') return visibleStations;
+    const base = localRawStations.length > 0 ? localRawStations : rawStations;
+    const withPricing = applyPricingLayers(
+      base,
+      overrides,
+      activeSubscriptions,
+      ocpiIndex,
+      new Date()
+    );
+    const hasRoadMap = roadDistanceState.originKey === originKey;
+    return withPricing
+      .map((st) => {
+        const road = hasRoadMap ? roadDistanceState.entries[st.id] : undefined;
+        return {
+          ...st,
+          roadDistanceKm: road?.distanceKm,
+          roadDurationMin: road?.durationMin,
+          availability: computeStationAvailability(st, availabilityMap),
+        };
+      })
+      .filter((st) => {
+        if (
+          haversineKm(location.lat, location.lon, st.lat, st.lon) > filters.radiusKm ||
+          (st.roadDistanceKm !== undefined && st.roadDistanceKm > filters.radiusKm)
+        ) {
+          return false;
+        }
+        if (filters.publicOnly && isRestrictedPrivateAccess(st)) {
+          return false;
+        }
+        return true;
+      });
+  }, [
+    searchMode,
+    visibleStations,
+    localRawStations,
+    rawStations,
+    overrides,
+    activeSubscriptions,
+    ocpiIndex,
+    roadDistanceState,
+    originKey,
+    availabilityMap,
+    location.lat,
+    location.lon,
+    filters.radiusKm,
+    filters.publicOnly,
   ]);
 
   const sectorStats = useMemo(() => {
@@ -1717,7 +1784,7 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {isTruncated && (
+            {isTruncated && searchMode === 'around' && (
               <p className="truncated-hint">
                 Zone très dense : les 1 600 premiers points de charge du secteur sont affichés. Zoomez ou réduisez le rayon.
               </p>
@@ -1814,6 +1881,7 @@ export const App: React.FC = () => {
                           isCheapest={isCheapest}
                           isLoadingAvailability={isLoadingAvailability}
                           sortBy={filters.sortBy}
+                          powerMode={filters.powerMode}
                           onSelect={(st) => setSelectedStationId(st.id)}
                           onToggleFavorite={handleToggleFavorite}
                         />
@@ -1846,7 +1914,7 @@ export const App: React.FC = () => {
           <SimulatorView
             vehicle={vehicle}
             customVehicles={customVehicles}
-            stations={visibleStations}
+            stations={simulatorStations}
             locationLabel={location.label}
             activeSubscriptions={activeSubscriptions}
             onUpdateVehicle={updateVehicle}
