@@ -281,8 +281,8 @@ export const StationCard: React.FC<StationCardProps> = ({
                 </strong>
               </span>
               <span className="sim-sub-txt">
-                +{detourEst.detourMinutes} min · eff.{' '}
-                {formatPriceKwh(detourEst.effectivePricePerKwh)}
+                +{detourEst.detourMinutes} min · soit{' '}
+                {formatPriceKwh(detourEst.effectivePricePerKwh, true)}
               </span>
             </>
           ) : sim.estimatedCostEur !== null ? (
