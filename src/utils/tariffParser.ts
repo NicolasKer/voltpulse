@@ -89,6 +89,13 @@ function isGenericDisclaimer(cleanedLower: string): boolean {
   );
 }
 
+export function formatVerifiedDateFr(isoDate: string | null | undefined): string {
+  if (!isoDate) return '';
+  const m = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 function matchNetworkRule(target: string): NetworkTariffRule | null {
   if (!target) return null;
   for (const rule of NETWORK_TARIFFS) {
@@ -141,6 +148,7 @@ export function lookupNetworkTariff(
       sourceLabel: `Réf. ${rule.displayName}`,
       tier: getPriceTier(activePrice),
       detailNote: rule.note,
+      verifiedAt: rule.verifiedAt,
       timeSlots: rule.dcTimeSlots,
     };
   }
@@ -153,6 +161,7 @@ export function lookupNetworkTariff(
     sourceLabel: `Réf. ${rule.displayName}`,
     tier: getPriceTier(price),
     detailNote: rule.note,
+    verifiedAt: rule.verifiedAt,
   };
 }
 

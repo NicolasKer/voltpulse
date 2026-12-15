@@ -9,9 +9,28 @@ export interface NetworkTariffRule {
   dcFastPerKwh?: number;
   hpcPerKwh?: number;
   dcTimeSlots?: OcpiTimeSlot[];
-  verifiedAt?: string;
+  verifiedAt: string | null;
   note: string;
 }
+
+export const PRIORITY_NETWORK_IDS = [
+  'iecharge',
+  'lidl',
+  'izivia-fast',
+  'tesla',
+  'carrefour',
+  'electra',
+  'powerdot',
+  'driveco',
+  'leclerc',
+  'aldi',
+  'engie-vianeo',
+  'totalenergies',
+  'ionity',
+  'fastned',
+  'mobilize',
+  'izivia',
+] as const;
 
 export const NETWORK_TARIFFS: NetworkTariffRule[] = [
   {
@@ -20,7 +39,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['iecharge', 'nw iecharge', 'nw groupe'],
     dcFastPerKwh: 0.25,
     hpcPerKwh: 0.25,
-    note: 'Réf. publique sans abonnement (0,25 €/kWh)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. publique sans abonnement (0,25 €/kWh TTC en direct/appli)',
   },
   {
     id: 'lidl',
@@ -29,7 +49,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.29,
     dcFastPerKwh: 0.39,
     hpcPerKwh: 0.39,
-    note: 'Réf. publique Lidl (AC 0,29 € · DC 0,39 €/kWh)',
+    verifiedAt: '2026-12-15',
+    note: 'Tarif CB/sans appli (AC 0,29 € · DC 0,39 €/kWh · 0,18 €/0,29 € via appli gratuite Lidl Plus)',
   },
   {
     id: 'izivia-fast',
@@ -46,7 +67,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
       { startMin: 1020, endMin: 1440, startLabel: '17h', endLabel: '00h', pricePerKwh: 0.35 },
     ],
     verifiedAt: '2026-12-13',
-    note: 'IZIVIA Fast (McDonald’s) · 0,35 €/kWh sans abo (0,30 € en Happy Hours 9h–11h & 15h–17h · vérifié le 13/12/2026)',
+    note: 'IZIVIA Fast (McDonald’s) · 0,35 €/kWh sans abo (0,30 € en Happy Hours 9h–11h & 15h–17h)',
   },
   {
     id: 'tesla',
@@ -54,7 +75,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['tesla supercharger', 'tesla france', 'tesla'],
     dcFastPerKwh: 0.45,
     hpcPerKwh: 0.45,
-    note: 'Moyenne sans abo (~0,42–0,60 € selon heure · ~0,29–0,39 € avec abo/Tesla)',
+    verifiedAt: '2026-12-15',
+    note: 'Repli sans abo (~0,45–0,67 € selon heure/station · tarif horaire OCPI prioritaire)',
   },
   {
     id: 'carrefour',
@@ -63,7 +85,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.30,
     dcFastPerKwh: 0.49,
     hpcPerKwh: 0.54,
-    note: 'Réf. Carrefour Énergies (AC 0,30 € · DC 0,49–0,54 €/kWh)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. Carrefour Énergies sans abo (AC ~0,23–0,39 € · DC 0,49–0,54 €/kWh)',
   },
   {
     id: 'electra',
@@ -71,7 +94,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['electra'],
     dcFastPerKwh: 0.54,
     hpcPerKwh: 0.54,
-    note: 'Tarif dynamique appli Electra (~0,39–0,61 € · dès 0,29 € avec Electra+)',
+    verifiedAt: '2026-12-15',
+    note: 'Tarif dynamique appli Electra (~0,39–0,64 € · -0,20 €/kWh avec Electra+ Smart)',
   },
   {
     id: 'powerdot',
@@ -80,25 +104,28 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.49,
     hpcPerKwh: 0.54,
-    note: 'Réf. Powerdot sans abonnement (~0,49–0,54 €/kWh en DC)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. Powerdot sans abonnement (~0,38–0,54 €/kWh selon station)',
   },
   {
     id: 'driveco',
     displayName: 'Driveco',
     patterns: ['driveco'],
-    acPerKwh: 0.39,
-    dcFastPerKwh: 0.49,
-    hpcPerKwh: 0.49,
-    note: 'Réf. Driveco sans abonnement (~0,39 € AC · ~0,49 € DC)',
+    acPerKwh: 0.35,
+    dcFastPerKwh: 0.50,
+    hpcPerKwh: 0.53,
+    verifiedAt: '2026-12-15',
+    note: 'Réf. appli Driveco sans abo (AC 0,35 € · DC 0,50 € · HPC 0,53 €/kWh · ~+10 % en CB directe)',
   },
   {
     id: 'leclerc',
     displayName: 'E.Leclerc',
     patterns: ['e.leclerc', 'leclerc'],
-    acPerKwh: 0.30,
+    acPerKwh: 0.17,
     dcFastPerKwh: 0.45,
     hpcPerKwh: 0.45,
-    note: 'Réf. moyenne bornes E.Leclerc (~0,30 € AC · ~0,45 € DC)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. Charge E-Lec (AC 22 kW 0,17 € · DC ~0,45 €/kWh variable selon magasin)',
   },
   {
     id: 'aldi',
@@ -107,16 +134,18 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.29,
     dcFastPerKwh: 0.42,
     hpcPerKwh: 0.42,
-    note: 'Réf. publique Aldi (AC ~0,29 € · DC ~0,42 €/kWh)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. indicative Aldi (varie selon exploitant local · CB directe dès ~0,28–0,42 €)',
   },
   {
     id: 'engie-vianeo',
     displayName: 'ENGIE Vianeo',
     patterns: ['engie vianeo', 'vianeo', 'engie'],
     acPerKwh: 0.40,
-    dcFastPerKwh: 0.55,
-    hpcPerKwh: 0.62,
-    note: 'Réf. ENGIE Vianeo sans abo (~0,55–0,62 € DC · 0,33 € avec abo Max)',
+    dcFastPerKwh: 0.54,
+    hpcPerKwh: 0.60,
+    verifiedAt: '2026-12-15',
+    note: 'Réf. ENGIE Vianeo sans abo (~0,54 € appli · ~0,60 € CB autoroute · 0,33 € avec abo Max)',
   },
   {
     id: 'totalenergies',
@@ -125,7 +154,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.38,
     dcFastPerKwh: 0.52,
     hpcPerKwh: 0.62,
-    note: 'Réf. TotalEnergies (≤50 kW 0,52 € · >50 kW 0,62 €/kWh)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. TotalEnergies (≤ 50 kW 0,52 € · > 50 kW 0,62 €/kWh)',
   },
   {
     id: 'ionity',
@@ -133,15 +163,17 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['ionity'],
     dcFastPerKwh: 0.59,
     hpcPerKwh: 0.59,
-    note: 'Tarif direct IONITY 0,59 €/kWh (~0,33–0,39 € avec Passport)',
+    verifiedAt: '2026-12-15',
+    note: 'Tarif direct IONITY 0,59 €/kWh (0,33 €/kWh avec Passport Power)',
   },
   {
     id: 'fastned',
     displayName: 'Fastned',
     patterns: ['fastned'],
-    dcFastPerKwh: 0.59,
-    hpcPerKwh: 0.59,
-    note: 'Tarif direct Fastned ~0,59 €/kWh (~0,41 € avec abo Gold)',
+    dcFastPerKwh: 0.61,
+    hpcPerKwh: 0.61,
+    verifiedAt: '2026-12-15',
+    note: 'Tarif direct Fastned ~0,61 €/kWh (~0,43 €/kWh avec abo Gold -30 %)',
   },
   {
     id: 'r3',
@@ -149,6 +181,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['r3', 'norauto'],
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. publique R3 sans abonnement (~0,55 €/kWh)',
   },
   {
@@ -157,6 +190,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['atlante'],
     dcFastPerKwh: 0.59,
     hpcPerKwh: 0.59,
+    verifiedAt: null,
     note: 'Réf. publique Atlante (~0,59 €/kWh)',
   },
   {
@@ -165,6 +199,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['bp pulse', 'bp france'],
     dcFastPerKwh: 0.59,
     hpcPerKwh: 0.59,
+    verifiedAt: null,
     note: 'Réf. publique bp pulse (~0,59 €/kWh)',
   },
   {
@@ -174,7 +209,8 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.59,
     hpcPerKwh: 0.59,
-    note: 'Réf. Mobilize sans abo (~0,59 €/kWh · ~0,39 € avec abo Intense)',
+    verifiedAt: '2026-12-15',
+    note: 'Réf. Mobilize / Plug Inn (0,59 € CB · 0,46 € passe gratuit Renault · 0,39 € abo Intense)',
   },
   {
     id: 'evzen',
@@ -183,6 +219,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. EVzen sans abonnement (~0,55 €/kWh DC)',
   },
   {
@@ -191,6 +228,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     patterns: ['zunder', 'easycharger'],
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. Zunder sans abonnement (~0,55 €/kWh)',
   },
   {
@@ -200,6 +238,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.45,
     dcFastPerKwh: 0.59,
     hpcPerKwh: 0.65,
+    verifiedAt: null,
     note: 'Réf. Allego tarif public (~0,59–0,65 €/kWh en DC)',
   },
   {
@@ -207,9 +246,10 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     displayName: 'Izivia',
     patterns: ['izivia'],
     acPerKwh: 0.35,
-    dcFastPerKwh: 0.48,
-    hpcPerKwh: 0.48,
-    note: 'Réf. Izivia Express / réseau local (~0,35 € AC · ~0,48 € DC)',
+    dcFastPerKwh: 0.45,
+    hpcPerKwh: 0.45,
+    verifiedAt: '2026-12-15',
+    note: 'Réf. IZIVIA Express / réseau local (AC ~0,35 € · DC ~0,35–0,55 €, moy. ~0,45 €/kWh)',
   },
   {
     id: 'freshmile',
@@ -218,6 +258,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.35,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. moyenne Freshmile (varie selon syndicat/site)',
   },
   {
@@ -227,6 +268,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.38,
     dcFastPerKwh: 0.52,
     hpcPerKwh: 0.52,
+    verifiedAt: null,
     note: 'Réf. e-Totem (~0,38 € AC · ~0,52 € DC)',
   },
   {
@@ -236,6 +278,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.52,
     hpcPerKwh: 0.52,
+    verifiedAt: null,
     note: 'Réf. réseau eborn sans abonnement (~0,39 € AC · ~0,52 € DC)',
   },
   {
@@ -245,6 +288,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.38,
     dcFastPerKwh: 0.52,
     hpcPerKwh: 0.52,
+    verifiedAt: null,
     note: 'Réf. Révéo sans abonnement (~0,38 € AC · ~0,52 € DC)',
   },
   {
@@ -254,6 +298,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.42,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: "Réf. Belib' Paris (~0,42 € AC · ~0,55 € DC)",
   },
   {
@@ -263,6 +308,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.40,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. Ouest Charge (AC ~0,40 € · DC rapide ~0,55 €/kWh · +1 € frais session sans badge)',
   },
   {
@@ -272,6 +318,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.54,
     hpcPerKwh: 0.54,
+    verifiedAt: null,
     note: 'Réf. Bump (~0,39 € AC · ~0,54 €/kWh DC)',
   },
   {
@@ -281,6 +328,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.38,
     dcFastPerKwh: 0.50,
     hpcPerKwh: 0.50,
+    verifiedAt: null,
     note: 'Réf. Mobive sans abonnement (~0,38 € AC · ~0,50 € DC)',
   },
   {
@@ -290,6 +338,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.42,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. Metropolis Grand Paris (~0,42 € AC · ~0,55 € DC)',
   },
   {
@@ -299,6 +348,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.39,
     dcFastPerKwh: 0.54,
     hpcPerKwh: 0.54,
+    verifiedAt: null,
     note: 'Réf. Qovoltis sans abonnement (~0,39 € AC · ~0,54 € DC)',
   },
   {
@@ -308,6 +358,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.42,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. Stations-e sans abonnement (~0,42 € AC · ~0,55 € DC)',
   },
   {
@@ -317,6 +368,7 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.42,
     dcFastPerKwh: 0.55,
     hpcPerKwh: 0.55,
+    verifiedAt: null,
     note: 'Réf. Greenspot (~0,42 € AC · ~0,55 € DC)',
   },
 ];
@@ -328,21 +380,25 @@ export interface SubscriptionPlan {
   monthlyLabel: string;
   pricePerKwh: number;
   discountPercent?: number;
+  discountEurPerKwh?: number;
   referencePublicPerKwh: number;
   patterns: string[];
+  verifiedAt: string | null;
   note: string;
 }
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
     id: 'electra',
-    name: 'Electra+ Boost',
-    monthlyPriceEur: 19.99,
-    monthlyLabel: '19,99 €/mois',
-    pricePerKwh: 0.29,
+    name: 'Electra+ Smart',
+    monthlyPriceEur: 4.99,
+    monthlyLabel: '4,99 €/mois',
+    pricePerKwh: 0.34,
+    discountEurPerKwh: 0.20,
     referencePublicPerKwh: 0.54,
     patterns: ['electra'],
-    note: 'Tarif abonné Electra+ Boost (0,29 €/kWh · abo 19,99 €/mois)',
+    verifiedAt: '2026-12-15',
+    note: 'Remplace Electra+ Boost · -0,20 €/kWh sur tarif appli (~0,34 € sur base 0,54 €) · abo 4,99 €/mois',
   },
   {
     id: 'tesla',
@@ -353,6 +409,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     discountPercent: 25,
     referencePublicPerKwh: 0.45,
     patterns: ['tesla'],
+    verifiedAt: '2026-12-15',
     note: 'Tarif membre Tesla (~-25 % sur chaque créneau · abo 9,99 €/mois)',
   },
   {
@@ -363,6 +420,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     pricePerKwh: 0.33,
     referencePublicPerKwh: 0.59,
     patterns: ['ionity'],
+    verifiedAt: '2026-12-15',
     note: 'Tarif abonné IONITY Passport Power (0,33 €/kWh · abo 11,99 €/mois)',
   },
   {
@@ -371,29 +429,32 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     monthlyPriceEur: 9.99,
     monthlyLabel: '9,99 €/mois',
     pricePerKwh: 0.33,
-    referencePublicPerKwh: 0.62,
+    referencePublicPerKwh: 0.60,
     patterns: ['engie', 'vianeo'],
+    verifiedAt: '2026-12-15',
     note: 'Tarif unique abonné ENGIE Vianeo Max (0,33 €/kWh · abo 9,99 €/mois)',
   },
   {
     id: 'mobilize',
     name: 'Mobilize Pass Intense',
-    monthlyPriceEur: 4.99,
-    monthlyLabel: '4,99 €/mois',
+    monthlyPriceEur: 5.99,
+    monthlyLabel: '5,99 €/mois',
     pricePerKwh: 0.39,
     referencePublicPerKwh: 0.59,
     patterns: ['mobilize', 'ionity'],
-    note: 'Tarif partenaire Mobilize Intense (~0,39 €/kWh · abo 4,99 €/mois)',
+    verifiedAt: '2026-12-15',
+    note: 'Mobilize / Plug Inn Intense (0,39 €/kWh Mobilize · ~0,44–0,45 € IONITY · abo 5,99 €/mois)',
   },
   {
     id: 'fastned',
     name: 'Fastned Gold',
     monthlyPriceEur: 11.99,
     monthlyLabel: '11,99 €/mois',
-    pricePerKwh: 0.41,
+    pricePerKwh: 0.43,
     discountPercent: 30,
-    referencePublicPerKwh: 0.59,
+    referencePublicPerKwh: 0.61,
     patterns: ['fastned'],
+    verifiedAt: '2026-12-15',
     note: 'Tarif abonné Fastned Gold (-30 % sur le kWh · abo 11,99 €/mois)',
   },
 ];
@@ -402,6 +463,10 @@ export function computeEffectiveSubscriptionPrice(
   plan: SubscriptionPlan,
   publicPricePerKwh: number | null
 ): number {
+  if (plan.discountEurPerKwh && plan.discountEurPerKwh > 0) {
+    const base = publicPricePerKwh ?? plan.referencePublicPerKwh;
+    return Math.max(0.01, Math.round((base - plan.discountEurPerKwh) * 100) / 100);
+  }
   if (plan.discountPercent && plan.discountPercent > 0) {
     const base = publicPricePerKwh ?? plan.referencePublicPerKwh;
     return Math.round(base * (1 - plan.discountPercent / 100) * 100) / 100;

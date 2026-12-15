@@ -20,6 +20,7 @@ import {
   estimateChargeSession,
   estimateTotalCostWithDetour,
   formatPriceKwh,
+  formatVerifiedDateFr,
   getPriceTier,
 } from '../utils/tariffParser';
 import {
@@ -41,7 +42,7 @@ interface StationDetailModalProps {
   activeSubscriptions: string[];
   isFavorite: boolean;
   onClose: () => void;
-  onRefreshAvailability?: (station: ChargingStation) => Promise<void>;
+  onRefreshAvailability?: (station: ChargingStation) => Promise<boolean>;
   onToggleSubscription: (planId: string) => void;
   onSaveOverride: (station: ChargingStation, pricePerKwh: number, note: string) => void;
   onDeleteOverride: (stationId: string) => void;
@@ -211,6 +212,13 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
           {resolvedPrice.detailNote && (
             <p className="detail-price-note">{resolvedPrice.detailNote}</p>
           )}
+          {!isUnknownPrice && resolvedPrice.source === 'network' && (
+            <p className="detail-verified-line">
+              {resolvedPrice.verifiedAt && formatVerifiedDateFr(resolvedPrice.verifiedAt)
+                ? `Grille réseau vérifiée le ${formatVerifiedDateFr(resolvedPrice.verifiedAt)}`
+                : 'Grille indicative (non datée)'}
+            </p>
+          )}
         </div>
         {station.maxPowerKw > 0 && (
           <div className="detail-power-pill">
@@ -303,17 +311,19 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               onClick={async () => {
                 setIsRefreshingAvail(true);
                 setJustRefreshed(false);
-                await onRefreshAvailability(station);
+                const ok = await onRefreshAvailability(station);
                 setNowMs(Date.now());
                 setIsRefreshingAvail(false);
-                setJustRefreshed(true);
-                if (refreshTimerRef.current !== null) {
-                  window.clearTimeout(refreshTimerRef.current);
+                if (ok) {
+                  setJustRefreshed(true);
+                  if (refreshTimerRef.current !== null) {
+                    window.clearTimeout(refreshTimerRef.current);
+                  }
+                  refreshTimerRef.current = window.setTimeout(() => {
+                    setJustRefreshed(false);
+                    refreshTimerRef.current = null;
+                  }, 2200);
                 }
-                refreshTimerRef.current = window.setTimeout(() => {
-                  setJustRefreshed(false);
-                  refreshTimerRef.current = null;
-                }, 2200);
               }}
             >
               <RefreshCw
@@ -477,12 +487,18 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
               {availablePlans.map((plan) => {
                 const isActive = activeSubscriptions.includes(plan.id);
                 const be = computeSubscriptionBreakeven(plan, publicBase, vehicle);
+                const subVerifiedFr = formatVerifiedDateFr(plan.verifiedAt);
+                const isDynamicSub = Boolean(plan.discountPercent || plan.discountEurPerKwh);
                 return (
                   <div key={plan.id} className="sub-detail-row">
                     <div className="sub-detail-head">
                       <div>
                         <strong>{plan.name}</strong>
-                        <span className="sub-monthly-tag"> · Abo {plan.monthlyLabel}</span>
+                        <span className="sub-monthly-tag">
+                          {' · Abo '}
+                          {plan.monthlyLabel}
+                          {subVerifiedFr ? ` · vérifié le ${subVerifiedFr}` : ' · non daté'}
+                        </span>
                       </div>
                       <button
                         type="button"
@@ -495,9 +511,13 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                     </div>
                     <div className="sub-detail-rates">
                       <strong>
-                        {plan.discountPercent ? '~' : ''}
+                        {isDynamicSub ? '~' : ''}
                         {formatPriceKwh(be.effectiveSubPricePerKwh, true)}
-                        {plan.discountPercent ? ` (-${plan.discountPercent} %)` : ''}
+                        {plan.discountPercent
+                          ? ` (-${plan.discountPercent} %)`
+                          : plan.discountEurPerKwh
+                          ? ` (-${formatPriceKwh(plan.discountEurPerKwh, true)})`
+                          : ''}
                       </strong>{' '}
                       avec abo vs{' '}
                       <span>{formatPriceKwh(be.baselinePublicPerKwh, true)}</span> sans abo

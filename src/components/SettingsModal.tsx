@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Info, QrCode, Smartphone, Ticket, Trash2, Upload } from 'lucide-react';
 import { SUBSCRIPTION_PLANS } from '../data/networkTariffs';
 import { PowerMode, SearchFilters, VehicleProfile } from '../types/charging';
-import { computeSubscriptionBreakeven, formatPriceKwh } from '../utils/tariffParser';
+import { computeSubscriptionBreakeven, formatPriceKwh, formatVerifiedDateFr } from '../utils/tariffParser';
 import { formatEur, formatFrenchNumber, round2 } from '../utils/textFormat';
 import { ModalDialog } from './ModalDialog';
 
@@ -184,6 +184,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {SUBSCRIPTION_PLANS.map((plan) => {
             const checked = activeSubscriptions.includes(plan.id);
             const be = computeSubscriptionBreakeven(plan, null, vehicle);
+            const verifiedFr = formatVerifiedDateFr(plan.verifiedAt);
             return (
               <label
                 key={plan.id}
@@ -201,8 +202,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <small>
                     {plan.discountPercent
                       ? `-${plan.discountPercent} % (moy. ${formatPriceKwh(plan.pricePerKwh, true)})`
+                      : plan.discountEurPerKwh
+                      ? `-${formatPriceKwh(plan.discountEurPerKwh, true)} (moy. ${formatPriceKwh(plan.pricePerKwh, true)})`
                       : formatPriceKwh(plan.pricePerKwh, true)}{' '}
                     · {plan.monthlyLabel}
+                    {verifiedFr ? ` · vérifié le ${verifiedFr}` : ''}
                   </small>
                   {be.isProfitable && (
                     <small className="sub-plan-breakeven">

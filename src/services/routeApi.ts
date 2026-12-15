@@ -1,4 +1,5 @@
 import { DrivingRoute, GeoLocation } from '../types/charging';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { haversineKm } from './irveApi';
 
 export function simplifyPolyline(
@@ -27,7 +28,7 @@ export async function fetchDrivingRoute(
       `&start=${start.lon.toFixed(6)},${start.lat.toFixed(6)}` +
       `&end=${end.lon.toFixed(6)},${end.lat.toFixed(6)}` +
       `&profile=car&optimization=fastest&geometryFormat=geojson`;
-    const res = await fetch(ignUrl, { signal });
+    const res = await fetchWithTimeout(ignUrl, { signal, timeoutMs: 8000 });
     if (res.ok) {
       const data = (await res.json()) as {
         distance?: number;
@@ -47,7 +48,7 @@ export async function fetchDrivingRoute(
       }
     }
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
     // Fallback to OSRM below
   }
 
@@ -56,9 +57,15 @@ export async function fetchDrivingRoute(
     `https://router.project-osrm.org/route/v1/driving/` +
     `${start.lon.toFixed(6)},${start.lat.toFixed(6)};${end.lon.toFixed(6)},${end.lat.toFixed(6)}` +
     `?overview=simplified&geometries=geojson`;
-  const osrmRes = await fetch(osrmUrl, { signal });
+  let osrmRes: Response;
+  try {
+    osrmRes = await fetchWithTimeout(osrmUrl, { signal, timeoutMs: 8000 });
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
+    throw new Error('Itinéraire indisponible pour le moment (serveur de routage injoignable). Réessayez.');
+  }
   if (!osrmRes.ok) {
-    throw new Error(`Impossible de calculer l'itinéraire (${osrmRes.status})`);
+    throw new Error(`Itinéraire indisponible pour le moment (${osrmRes.status}). Réessayez.`);
   }
   const osrmJson = (await osrmRes.json()) as {
     routes?: Array<{
@@ -281,7 +288,7 @@ export async function fetchDrivingDistancesToStations(
     const url = `https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`;
 
     try {
-      const res = await fetch(url, { signal });
+      const res = await fetchWithTimeout(url, { signal, timeoutMs: 6000 });
       if (!res.ok) continue;
       const data = (await res.json()) as {
         code?: string;
@@ -300,7 +307,7 @@ export async function fetchDrivingDistancesToStations(
         setCachedRoadDistance(`${originPrefix}${id}`, est);
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) throw err;
     }
   }
 

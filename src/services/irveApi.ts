@@ -20,6 +20,7 @@ import {
   normalizePowerKw,
   parseIrveTariff,
 } from '../utils/tariffParser';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
 import { findActiveAndNextSlot, resolveActiveOcpiPrice } from './ocpiTariffApi';
 import {
@@ -71,7 +72,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v11_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v12_';
 
 interface CacheEntry {
   timestamp: number;
@@ -845,8 +846,9 @@ async function fetchDatagouvStaticPage(
 ): Promise<{ rows: RawIrveRecord[]; total: number }> {
   const params = new URLSearchParams(baseParams);
   params.set('page', String(page));
-  const res = await fetch(`${DATAGOUV_STATIC_IRVE_URL}?${params.toString()}`, {
+  const res = await fetchWithTimeout(`${DATAGOUV_STATIC_IRVE_URL}?${params.toString()}`, {
     signal,
+    timeoutMs: 10000,
   });
   if (!res.ok) {
     throw new Error(`Erreur API IRVE data.gouv (${res.status})`);
@@ -1010,9 +1012,24 @@ export async function fetchStationsAround(
     });
 
     const url = `${ODRE_EXPORTS_URL}?${params.toString()}`;
-    const res = await fetch(url, { signal });
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(url, { signal, timeoutMs: 10000 });
+    } catch (fallbackErr) {
+      if (
+        signal?.aborted ||
+        (fallbackErr instanceof DOMException && fallbackErr.name === 'AbortError')
+      ) {
+        throw fallbackErr;
+      }
+      throw new Error(
+        'Impossible de charger les bornes IRVE (serveurs data.gouv.fr et ODRÉ indisponibles). Réessayez dans quelques instants.'
+      );
+    }
     if (!res.ok) {
-      throw new Error(`Erreur API IRVE (${res.status})`);
+      throw new Error(
+        'Impossible de charger les bornes IRVE (serveurs data.gouv.fr et ODRÉ indisponibles). Réessayez dans quelques instants.'
+      );
     }
 
     const data = (await res.json()) as RawIrveRecord[];
@@ -1044,6 +1061,8 @@ export async function fetchStationsAlongRoute(
   const deduped = new Map<string, ChargingStation>();
   let anyTruncated = false;
   let allFromCache = true;
+  let fulfilledCount = 0;
+  let failedCount = 0;
 
   for (let i = 0; i < centers.length; i += 3) {
     if (signal?.aborted) break;
@@ -1061,7 +1080,11 @@ export async function fetchStationsAlongRoute(
     );
 
     for (const outcome of settled) {
-      if (outcome.status !== 'fulfilled') continue;
+      if (outcome.status !== 'fulfilled') {
+        failedCount += 1;
+        continue;
+      }
+      fulfilledCount += 1;
       if (!outcome.value.fromCache) allFromCache = false;
       if (outcome.value.truncated) anyTruncated = true;
 
@@ -1078,6 +1101,12 @@ export async function fetchStationsAlongRoute(
         }
       }
     }
+  }
+
+  if (!signal?.aborted && fulfilledCount === 0 && failedCount > 0) {
+    throw new Error(
+      'Impossible de charger les bornes sur le trajet (API IRVE indisponible). Réessayez.'
+    );
   }
 
   const result = Array.from(deduped.values()).sort(

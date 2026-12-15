@@ -1,4 +1,5 @@
 import { GeoLocation } from '../types/charging';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export interface GeocodedPlace {
   label: string;
@@ -41,9 +42,17 @@ export async function searchFrenchPlaces(
   if (trimmed.length < 2) return [];
 
   const url = `https://data.geopf.fr/geocodage/search?q=${encodeURIComponent(trimmed)}&limit=5`;
-  const res = await fetch(url, { signal });
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(url, { signal, timeoutMs: 6000 });
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    throw new Error('Service de recherche de lieu indisponible pour le moment. Réessayez.');
+  }
   if (!res.ok) {
-    throw new Error(`Erreur géocodage (${res.status})`);
+    throw new Error('Service de recherche de lieu indisponible pour le moment. Réessayez.');
   }
   const data = (await res.json()) as { features?: GeoPfFeature[] };
   if (!Array.isArray(data.features)) return [];
@@ -84,7 +93,7 @@ export async function reverseGeocodeFrenchPlace(
 ): Promise<string | null> {
   try {
     const url = `https://data.geopf.fr/geocodage/reverse?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&limit=1`;
-    const res = await fetch(url, { signal });
+    const res = await fetchWithTimeout(url, { signal, timeoutMs: 6000 });
     if (!res.ok) return null;
     const data = (await res.json()) as { features?: GeoPfFeature[] };
     const first = Array.isArray(data.features) ? data.features[0] : undefined;

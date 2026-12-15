@@ -16,7 +16,7 @@ Trouvez rapidement une borne de recharge électrique en France et comparez en un
 - **Disponibilité temps réel** : état libre / complet / hors service issu du flux national IRVE dynamique, avec horodatage opérateur et signalement lorsque la donnée est absente ou ancienne.
 - **Carte interactive & liste paginée** : modes Mix, Carte et Liste, regroupement par grappes en zone dense, bouton de verrouillage carte sur mobile pour éviter de déplacer la carte en faisant défiler.
 - **Mode « Sur mon trajet »** : départ libre (géolocalisation par défaut ou recherche d’un autre lieu de départ, bouton « Ma position » et inversion départ ↔ arrivée) et recherche des bornes dans un corridor (`± 3`, `5` ou `10 km`).
-- **Simulateur & Abonnements** : calcul du coût et du temps estimé selon votre véhicule (ou un véhicule personnalisé), seuil de rentabilité des abonnements (`Electra+ Boost`, `Tesla Supercharging`, `IONITY Passport Power`, `ENGIE Vianeo Max`, `Mobilize Pass Intense`, `Fastned Gold`) et comparatif des bornes du secteur.
+- **Simulateur & Abonnements** : calcul du coût et du temps estimé selon votre véhicule (ou un véhicule personnalisé), seuil de rentabilité des abonnements (`Electra+ Smart`, `Tesla Supercharging`, `IONITY Passport Power`, `ENGIE Vianeo Max`, `Mobilize Pass Intense`, `Fastned Gold`) et comparatif des bornes du secteur.
 - **Favoris, relevés & carnet de recharges** : correction locale du prix vu sur place (« Vérifié par toi »), suivi des dépenses et export/import JSON.
 
 ## Comment l’utiliser

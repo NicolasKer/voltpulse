@@ -4,13 +4,19 @@ import {
   estimateChargeSession,
   estimateTotalCostWithDetour,
   formatPriceKwh,
+  formatVerifiedDateFr,
   getPriceTier,
   isTruthyIrve,
   lookupNetworkTariff,
   normalizePowerKw,
   parseIrveTariff,
 } from './tariffParser';
-import { DEFAULT_VEHICLE_PROFILE, SUBSCRIPTION_PLANS } from '../data/networkTariffs';
+import {
+  DEFAULT_VEHICLE_PROFILE,
+  NETWORK_TARIFFS,
+  PRIORITY_NETWORK_IDS,
+  SUBSCRIPTION_PLANS,
+} from '../data/networkTariffs';
 
 describe('isTruthyIrve', () => {
   it('normalizes mixed-case ODRÉ boolean strings and booleans', () => {
@@ -101,7 +107,7 @@ describe('parseIrveTariff', () => {
     const engie = parseIrveTariff(null, 'false', 150, 'Greenflux', 'ENGIE Vianeo');
     expect(engie.source).toBe('network');
     expect(engie.sourceLabel).toBe('Réf. ENGIE Vianeo');
-    expect(engie.pricePerKwh).toBe(0.62);
+    expect(engie.pricePerKwh).toBe(0.6);
   });
 
   it('resolves major French DC operators when tarification is null', () => {
@@ -232,7 +238,7 @@ describe('estimateTotalCostWithDetour', () => {
 });
 
 describe('computeSubscriptionBreakeven', () => {
-  it('computes exact break-even kWh, charges and km for Ionity, Mobilize and Electra', () => {
+  it('computes exact break-even kWh, charges and km for Ionity, Mobilize and Electra+ Smart', () => {
     const ionity = SUBSCRIPTION_PLANS.find((p) => p.id === 'ionity')!;
     const ionityRes = computeSubscriptionBreakeven(ionity, null, DEFAULT_VEHICLE_PROFILE);
     // 11.99 / (0.59 - 0.33 = 0.26) = 46.115 -> 47 kWh ; 47 / 36 = 1.3 charges
@@ -243,16 +249,19 @@ describe('computeSubscriptionBreakeven', () => {
 
     const mobilize = SUBSCRIPTION_PLANS.find((p) => p.id === 'mobilize')!;
     const mobRes = computeSubscriptionBreakeven(mobilize, 0.59, DEFAULT_VEHICLE_PROFILE);
-    expect(mobRes.breakEvenKwh).toBe(25);
+    // 5.99 / (0.59 - 0.39 = 0.20) = 29.95 -> 30 kWh
+    expect(mobRes.breakEvenKwh).toBe(30);
 
     const electra = SUBSCRIPTION_PLANS.find((p) => p.id === 'electra')!;
     const elecRes = computeSubscriptionBreakeven(electra, 0.54, DEFAULT_VEHICLE_PROFILE);
-    expect(elecRes.breakEvenKwh).toBe(80);
+    // Electra+ Smart: -0.20 EUR/kWh => 0.34 EUR/kWh, 4.99 / 0.20 = 24.95 -> 25 kWh
+    expect(elecRes.effectiveSubPricePerKwh).toBe(0.34);
+    expect(elecRes.breakEvenKwh).toBe(25);
   });
 
   it('returns not profitable when a fixed-rate subscription exceeds a cheaper public rate', () => {
-    const electra = SUBSCRIPTION_PLANS.find((p) => p.id === 'electra')!;
-    const res = computeSubscriptionBreakeven(electra, 0.25, DEFAULT_VEHICLE_PROFILE);
+    const ionity = SUBSCRIPTION_PLANS.find((p) => p.id === 'ionity')!;
+    const res = computeSubscriptionBreakeven(ionity, 0.25, DEFAULT_VEHICLE_PROFILE);
     expect(res.isProfitable).toBe(false);
     expect(res.breakEvenKwh).toBeNull();
   });
@@ -270,8 +279,54 @@ describe('computeSubscriptionBreakeven', () => {
     expect(peak.breakEvenKwh).toBe(67);
 
     const fastned = SUBSCRIPTION_PLANS.find((p) => p.id === 'fastned')!;
-    const fastnedRes = computeSubscriptionBreakeven(fastned, 0.59, DEFAULT_VEHICLE_PROFILE);
-    expect(fastnedRes.effectiveSubPricePerKwh).toBe(0.41);
+    const fastnedRes = computeSubscriptionBreakeven(fastned, 0.61, DEFAULT_VEHICLE_PROFILE);
+    expect(fastnedRes.effectiveSubPricePerKwh).toBe(0.43);
     expect(fastnedRes.isProfitable).toBe(true);
+  });
+});
+
+describe('network & subscription tariff verification dates (Option A)', () => {
+  const isValidIsoDate = (value: string | null): boolean => {
+    if (value === null) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (
+      dt.getUTCFullYear() === y &&
+      dt.getUTCMonth() === m - 1 &&
+      dt.getUTCDate() === d
+    );
+  };
+
+  it('ensures every network rule and subscription has verifiedAt === null or valid YYYY-MM-DD', () => {
+    for (const rule of NETWORK_TARIFFS) {
+      expect(isValidIsoDate(rule.verifiedAt)).toBe(true);
+    }
+    for (const plan of SUBSCRIPTION_PLANS) {
+      expect(isValidIsoDate(plan.verifiedAt)).toBe(true);
+      expect(plan.verifiedAt).not.toBeNull();
+    }
+  });
+
+  it('requires real non-null verifiedAt dates on all priority networks and explicit null on local/unverified rules', () => {
+    const prioritySet = new Set<string>(PRIORITY_NETWORK_IDS);
+    for (const id of PRIORITY_NETWORK_IDS) {
+      const rule = NETWORK_TARIFFS.find((r) => r.id === id);
+      expect(rule).toBeDefined();
+      expect(rule!.verifiedAt).not.toBeNull();
+    }
+    for (const rule of NETWORK_TARIFFS) {
+      if (!prioritySet.has(rule.id)) {
+        expect(rule.verifiedAt).toBeNull();
+      }
+    }
+  });
+
+  it('propagates verifiedAt into ResolvedPrice and formats FR dates cleanly', () => {
+    expect(lookupNetworkTariff('IECharge', 'NW', 160)?.verifiedAt).toBe('2026-12-15');
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150)?.verifiedAt).toBe('2026-12-13');
+    expect(lookupNetworkTariff('eborn', 'eborn', 50)?.verifiedAt).toBeNull();
+    expect(formatVerifiedDateFr('2026-12-15')).toBe('15/12/2026');
+    expect(formatVerifiedDateFr(null)).toBe('');
   });
 });

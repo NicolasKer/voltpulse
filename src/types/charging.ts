@@ -78,6 +78,7 @@ export interface ResolvedPrice {
   sourceLabel: string;
   tier: PriceTier;
   detailNote?: string;
+  verifiedAt?: string | null;
   rawTariff?: string | null;
   tariffUrl?: string | null;
   timeSlots?: OcpiTimeSlot[];

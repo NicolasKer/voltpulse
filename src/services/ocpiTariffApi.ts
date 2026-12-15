@@ -1,4 +1,5 @@
 import { OcpiTariffEvaluation, OcpiTimeSlot } from '../types/charging';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 const QC_OCPI_TARIFFS_URL =
   'https://tabular-api.data.gouv.fr/api/resources/95b787a1-3c50-4bad-a51c-fa90ccc6661c/data/';
@@ -283,18 +284,25 @@ async function fetchOcpiPage(
   signal?: AbortSignal
 ): Promise<{ rows: RawTabularOcpiRow[]; total: number }> {
   const url = `${QC_OCPI_TARIFFS_URL}?page_size=${PAGE_SIZE}&page=${page}`;
-  const res = await fetch(url, { signal });
-  if (!res.ok) {
-    throw new Error(`Erreur API OCPI QualiCharge (${res.status})`);
+  try {
+    const res = await fetchWithTimeout(url, { signal, timeoutMs: 10000 });
+    if (!res.ok) {
+      throw new Error(`Tarifs horaires OCPI indisponibles (${res.status}).`);
+    }
+    const json = (await res.json()) as {
+      data?: RawTabularOcpiRow[];
+      meta?: { total?: number };
+    };
+    return {
+      rows: Array.isArray(json.data) ? json.data : [],
+      total: typeof json.meta?.total === 'number' ? json.meta.total : 0,
+    };
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    throw new Error('Tarifs horaires OCPI indisponibles pour le moment.');
   }
-  const json = (await res.json()) as {
-    data?: RawTabularOcpiRow[];
-    meta?: { total?: number };
-  };
-  return {
-    rows: Array.isArray(json.data) ? json.data : [],
-    total: typeof json.meta?.total === 'number' ? json.meta.total : 0,
-  };
 }
 
 export async function fetchOcpiTariffIndex(

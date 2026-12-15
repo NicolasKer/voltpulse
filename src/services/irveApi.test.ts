@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   aggregateIrveRecords,
   applyPricingLayers,
+  fetchStationsAlongRoute,
   isRestrictedPrivateAccess,
   normalizeStationBrand,
 } from './irveApi';
@@ -479,5 +480,31 @@ describe('deduplication, test filtering, and strict radius', () => {
     });
     expect(enriched[0].resolvedPrice.pricePerKwh).toBeNull();
     expect(enriched[0].resolvedPrice.tier).toBe('unknown');
+  });
+
+  describe('fetchStationsAlongRoute failure handling', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('throws an explicit error instead of returning [] when all corridor queries fail', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Down', { status: 503 })));
+      await expect(
+        fetchStationsAlongRoute(
+          {
+            start: { lat: 48.11, lon: -1.67, label: 'Rennes' },
+            end: { lat: 47.21, lon: -1.55, label: 'Nantes' },
+            distanceKm: 108,
+            durationMin: 75,
+            polyline: [
+              [48.11, -1.67],
+              [47.21, -1.55],
+            ],
+          },
+          5,
+          'ccs50'
+        )
+      ).rejects.toThrow(/Impossible de charger les bornes sur le trajet/i);
+    });
   });
 });

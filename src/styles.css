@@ -838,6 +838,50 @@ a:focus-visible {
   font-size: 0.78rem;
 }
 
+.degraded-notice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.degraded-notice-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.degraded-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.route-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.tab-loading-fallback {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
 /* ==================== LEAFLET MAP & PRICE PILLS ==================== */
 .map-region {
   position: relative;
@@ -2218,6 +2262,12 @@ dialog::backdrop {
   margin: 0.25rem 0 0;
   font-size: 0.78rem;
   color: var(--text-secondary);
+}
+
+.detail-verified-line {
+  margin: 0.25rem 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .detail-power-pill {

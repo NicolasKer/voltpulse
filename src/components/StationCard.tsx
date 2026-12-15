@@ -311,7 +311,8 @@ export const StationCard: React.FC<StationCardProps> = ({
             )}
             {hintPlan && hintBreakeven && hintBreakeven.isProfitable && (
               <span className="spec-chip sub-hint-chip">
-                <Ticket size={11} aria-hidden="true" /> Abo {hintPlan.discountPercent ? '~' : ''}
+                <Ticket size={11} aria-hidden="true" /> Abo{' '}
+                {hintPlan.discountPercent || hintPlan.discountEurPerKwh ? '~' : ''}
                 {formatPriceKwh(hintBreakeven.effectiveSubPricePerKwh)} · ≥{' '}
                 {hintBreakeven.breakEvenKwh} kWh
               </span>

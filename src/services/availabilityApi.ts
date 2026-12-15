@@ -4,6 +4,7 @@ import {
   PdcDynamicStatus,
   StationAvailability,
 } from '../types/charging';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 const LIVE_DYNAMIC_CSV_URL =
   'https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique';
@@ -154,7 +155,7 @@ async function fetchLiveDynamicSnapshot(
   }
 
   const reqPromise = (async () => {
-    const res = await fetch(LIVE_DYNAMIC_CSV_URL, { signal });
+    const res = await fetchWithTimeout(LIVE_DYNAMIC_CSV_URL, { signal, timeoutMs: 12000 });
     if (!res.ok) {
       throw new Error(`Erreur flux dynamique IRVE (${res.status})`);
     }
@@ -185,7 +186,10 @@ async function fetchDynamicChunk(
     id_pdc_itinerance__in: ids.join(','),
     page_size: '100',
   });
-  const res = await fetch(`${DYNAMIC_IRVE_TABULAR_URL}?${params.toString()}`, { signal });
+  const res = await fetchWithTimeout(`${DYNAMIC_IRVE_TABULAR_URL}?${params.toString()}`, {
+    signal,
+    timeoutMs: 8000,
+  });
   if (!res.ok) {
     throw new Error(`Erreur API disponibilité (${res.status})`);
   }
@@ -220,6 +224,7 @@ export async function fetchDynamicStatusesForPdcIds(
   if (uniqueIds.length === 0) return {};
 
   // Primary source: live national dynamic IRVE feed updated continuously (transport.data.gouv.fr)
+  let primaryFailed = false;
   try {
     const snapshot = await fetchLiveDynamicSnapshot(signal, bypassCache);
     const result: Record<string, PdcDynamicStatus> = {};
@@ -232,6 +237,7 @@ export async function fetchDynamicStatusesForPdcIds(
     if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       throw err;
     }
+    primaryFailed = true;
   }
 
   // Fallback: chunked data.gouv.fr tabular API
@@ -258,6 +264,9 @@ export async function fetchDynamicStatusesForPdcIds(
     chunks.push(capped.slice(i, i + CHUNK_SIZE));
   }
 
+  let fulfilledChunks = 0;
+  let failedChunks = 0;
+
   for (let i = 0; i < chunks.length; i += MAX_CONCURRENCY) {
     if (signal?.aborted) break;
     const batch = chunks.slice(i, i + MAX_CONCURRENCY);
@@ -266,7 +275,11 @@ export async function fetchDynamicStatusesForPdcIds(
     );
     const fetchedAt = Date.now();
     for (const outcome of settled) {
-      if (outcome.status !== 'fulfilled') continue;
+      if (outcome.status !== 'fulfilled') {
+        failedChunks += 1;
+        continue;
+      }
+      fulfilledChunks += 1;
       for (const st of outcome.value) {
         if (shouldReplaceDynamicStatus(result[st.idPdc], st)) {
           dynamicCache.set(st.idPdc, { ts: fetchedAt, status: st });
@@ -274,6 +287,19 @@ export async function fetchDynamicStatusesForPdcIds(
         }
       }
     }
+  }
+
+  if (
+    primaryFailed &&
+    !signal?.aborted &&
+    chunks.length > 0 &&
+    fulfilledChunks === 0 &&
+    failedChunks > 0 &&
+    Object.keys(result).length === 0
+  ) {
+    throw new Error(
+      'Disponibilité temps réel indisponible (service IRVE dynamique injoignable).'
+    );
   }
 
   return result;

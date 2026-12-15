@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   classifyPdcStatus,
   computeStationAvailability,
+  fetchDynamicStatusesForPdcIds,
   formatRelativeTimestamp,
   isDynamicStatusStale,
   parseDynamicCsv,
@@ -193,5 +194,18 @@ describe('parseDynamicCsv & shouldReplaceDynamicStatus', () => {
     };
     expect(shouldReplaceDynamicStatus(unknownEntry, knownEntry)).toBe(true);
     expect(shouldReplaceDynamicStatus(knownEntry, unknownEntry)).toBe(false);
+  });
+});
+
+describe('fetchDynamicStatusesForPdcIds failure handling', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('throws an explicit error when live CSV and tabular fallback both fail', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline')));
+    await expect(
+      fetchDynamicStatusesForPdcIds(['FRTST0001'], undefined, true)
+    ).rejects.toThrow(/Disponibilité temps réel indisponible/i);
   });
 });

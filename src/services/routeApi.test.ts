@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchDrivingRoute,
   parseOsrmTableResponse,
   projectStationOntoRoute,
   resolveDistanceOrigin,
@@ -85,5 +86,50 @@ describe('parseOsrmTableResponse', () => {
     expect(parsed.vezin).toEqual({ distanceKm: 4.6, durationMin: 7 });
     expect(parsed.cleunay).toEqual({ distanceKm: 9.3, durationMin: 12 });
     expect(parsed.unreachable).toBeUndefined();
+  });
+});
+
+describe('fetchDrivingRoute fallback & failure handling', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const start = { lat: 48.1173, lon: -1.6778, label: 'Rennes' };
+  const end = { lat: 47.2184, lon: -1.5536, label: 'Nantes' };
+
+  it('falls back to OSRM when IGN routing fails', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('IGN error', { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            routes: [
+              {
+                distance: 108400,
+                duration: 4620,
+                geometry: {
+                  coordinates: [
+                    [-1.6778, 48.1173],
+                    [-1.5536, 47.2184],
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const route = await fetchDrivingRoute(start, end);
+    expect(route.distanceKm).toBe(108.4);
+    expect(route.durationMin).toBe(77);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('throws an explicit French error when both IGN and OSRM fail', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
+    await expect(fetchDrivingRoute(start, end)).rejects.toThrow(/Itinéraire indisponible/i);
   });
 });

@@ -90,11 +90,16 @@ import {
 import { StationMap } from './components/StationMap';
 import { StationCard } from './components/StationCard';
 import { StationDetailModal } from './components/StationDetailModal';
-import { SimulatorView } from './components/SimulatorView';
-import { LogbookView } from './components/LogbookView';
 import { ChargeLogModal, ChargeLogPrefill } from './components/ChargeLogModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareModal } from './components/ShareModal';
+
+const SimulatorView = React.lazy(() =>
+  import('./components/SimulatorView').then((m) => ({ default: m.SimulatorView }))
+);
+const LogbookView = React.lazy(() =>
+  import('./components/LogbookView').then((m) => ({ default: m.LogbookView }))
+);
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -130,6 +135,7 @@ export const App: React.FC = () => {
 
   // QualiCharge live OCPI tariff index
   const [ocpiIndex, setOcpiIndex] = useState<Record<string, OcpiTariffEvaluation>>({});
+  const [ocpiError, setOcpiError] = useState<boolean>(false);
   const [minuteTick, setMinuteTick] = useState<number>(0);
 
   // Search mode: around location vs along route
@@ -140,12 +146,14 @@ export const App: React.FC = () => {
   const originSeqRef = useRef<number>(0);
   const [originSuggestions, setOriginSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingOrigin, setIsSearchingOrigin] = useState<boolean>(false);
+  const [originSearchError, setOriginSearchError] = useState<string | null>(null);
   const [routeDest, setRouteDest] = useState<GeoLocation | null>(null);
   const [destQuery, setDestQuery] = useState<string>('');
   const destSelectedQueryRef = useRef<string>('');
   const destSeqRef = useRef<number>(0);
   const [destSuggestions, setDestSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingDest, setIsSearchingDest] = useState<boolean>(false);
+  const [destSearchError, setDestSearchError] = useState<string | null>(null);
   const [corridorKm, setCorridorKm] = useState<number>(5);
   const [activeRoute, setActiveRoute] = useState<DrivingRoute | null>(null);
   const [isLoadingRoute, setIsLoadingRoute] = useState<boolean>(false);
@@ -161,10 +169,12 @@ export const App: React.FC = () => {
   const searchSeqRef = useRef<number>(0);
   const [suggestions, setSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingPlace, setIsSearchingPlace] = useState<boolean>(false);
+  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
   const [isLoadingRoad, setIsLoadingRoad] = useState<boolean>(false);
+  const [roadDistanceDegraded, setRoadDistanceDegraded] = useState<boolean>(false);
   const [userGpsPos, setUserGpsPos] = useState<{
     lat: number;
     lon: number;
@@ -186,6 +196,7 @@ export const App: React.FC = () => {
   // Dynamic availability state
   const [availabilityMap, setAvailabilityMap] = useState<Record<string, PdcDynamicStatus>>({});
   const [isLoadingAvailability, setIsLoadingAvailability] = useState<boolean>(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
   const [availabilityRefreshTick, setAvailabilityRefreshTick] = useState<number>(0);
   const bypassAvailCacheRef = useRef<boolean>(false);
 
@@ -255,10 +266,13 @@ export const App: React.FC = () => {
     let active = true;
     fetchOcpiTariffIndex()
       .then((idx) => {
-        if (active) setOcpiIndex(idx);
+        if (active) {
+          setOcpiIndex(idx);
+          setOcpiError(false);
+        }
       })
       .catch(() => {
-        // Non-blocking enrichment
+        if (active) setOcpiError(true);
       });
     return () => {
       active = false;
@@ -282,8 +296,13 @@ export const App: React.FC = () => {
       try {
         if (bypassCache) {
           fetchOcpiTariffIndex(controller.signal, true)
-            .then((idx) => setOcpiIndex(idx))
-            .catch(() => {});
+            .then((idx) => {
+              setOcpiIndex(idx);
+              setOcpiError(false);
+            })
+            .catch(() => {
+              setOcpiError(true);
+            });
         }
         const isRouteQuery = searchMode === 'route' && Boolean(activeRoute);
         const res = isRouteQuery && activeRoute
@@ -398,20 +417,27 @@ export const App: React.FC = () => {
     if (q.length < 2 || q === originSelectedQueryRef.current) {
       setOriginSuggestions([]);
       setIsSearchingOrigin(false);
+      setOriginSearchError(null);
       return;
     }
     const controller = new AbortController();
     const mySeq = originSeqRef.current;
     setIsSearchingOrigin(true);
+    setOriginSearchError(null);
     const timer = window.setTimeout(async () => {
       try {
         const places = await searchFrenchPlaces(q, controller.signal);
         if (originSeqRef.current === mySeq) {
           setOriginSuggestions(places);
+          setOriginSearchError(null);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (originSeqRef.current === mySeq) {
           setOriginSuggestions([]);
+          setOriginSearchError(
+            err instanceof Error ? err.message : 'Recherche de lieu indisponible.'
+          );
         }
       } finally {
         if (originSeqRef.current === mySeq) {
@@ -431,20 +457,27 @@ export const App: React.FC = () => {
     if (q.length < 2 || q === destSelectedQueryRef.current) {
       setDestSuggestions([]);
       setIsSearchingDest(false);
+      setDestSearchError(null);
       return;
     }
     const controller = new AbortController();
     const mySeq = destSeqRef.current;
     setIsSearchingDest(true);
+    setDestSearchError(null);
     const timer = window.setTimeout(async () => {
       try {
         const places = await searchFrenchPlaces(q, controller.signal);
         if (destSeqRef.current === mySeq) {
           setDestSuggestions(places);
+          setDestSearchError(null);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (destSeqRef.current === mySeq) {
           setDestSuggestions([]);
+          setDestSearchError(
+            err instanceof Error ? err.message : 'Recherche de lieu indisponible.'
+          );
         }
       } finally {
         if (destSeqRef.current === mySeq) {
@@ -464,21 +497,28 @@ export const App: React.FC = () => {
     if (q.length < 2 || q === selectedQueryRef.current) {
       setSuggestions([]);
       setIsSearchingPlace(false);
+      setPlaceSearchError(null);
       return;
     }
 
     const controller = new AbortController();
     const mySeq = searchSeqRef.current;
     setIsSearchingPlace(true);
+    setPlaceSearchError(null);
     const timer = window.setTimeout(async () => {
       try {
         const places = await searchFrenchPlaces(q, controller.signal);
         if (searchSeqRef.current === mySeq) {
           setSuggestions(places);
+          setPlaceSearchError(null);
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (searchSeqRef.current === mySeq) {
           setSuggestions([]);
+          setPlaceSearchError(
+            err instanceof Error ? err.message : 'Recherche de lieu indisponible.'
+          );
         }
       } finally {
         if (searchSeqRef.current === mySeq) {
@@ -649,7 +689,13 @@ export const App: React.FC = () => {
     destSeqRef.current += 1;
     setOriginSuggestions([]);
     setDestSuggestions([]);
-    if (explicitOrigin || routeOrigin || originQuery.trim().length >= 2) {
+    setOriginSearchError(null);
+    setDestSearchError(null);
+    if (start.source === 'gps') {
+      setRouteOrigin(null);
+      originSelectedQueryRef.current = '';
+      setOriginQuery('');
+    } else if (explicitOrigin || routeOrigin || originQuery.trim().length >= 2) {
       setRouteOrigin(start);
       originSelectedQueryRef.current = start.label;
       setOriginQuery(start.label);
@@ -762,13 +808,19 @@ export const App: React.FC = () => {
     setIsSearchingPlace(true);
     try {
       const places = await searchFrenchPlaces(q);
+      setPlaceSearchError(null);
       if (places.length > 0) {
         handleApplyPlace(places[0]);
       } else {
         showToast('Aucun lieu trouvé pour cette recherche.');
       }
-    } catch {
-      showToast('Erreur lors de la recherche de lieu.');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Service de recherche de lieu indisponible.';
+      setPlaceSearchError(msg);
+      showToast(msg);
     } finally {
       setIsSearchingPlace(false);
     }
@@ -1016,9 +1068,28 @@ export const App: React.FC = () => {
         );
         if (!active) return;
         setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
+        setAvailabilityError(null);
         setLastSyncAt(new Date());
-      } catch {
-        // Fail silently: station list & pricing remain usable without dynamic feed
+      } catch (err) {
+        if (!active || (err instanceof DOMException && err.name === 'AbortError')) return;
+        const idSet = new Set(prioritizedPdcIds);
+        setAvailabilityMap((prev) => {
+          let changed = false;
+          const next: Record<string, PdcDynamicStatus> = {};
+          for (const [k, v] of Object.entries(prev)) {
+            if (idSet.has(k)) {
+              changed = true;
+            } else {
+              next[k] = v;
+            }
+          }
+          return changed ? next : prev;
+        });
+        setAvailabilityError(
+          err instanceof Error
+            ? err.message
+            : 'Disponibilité temps réel indisponible.'
+        );
       } finally {
         if (active) setIsLoadingAvailability(false);
       }
@@ -1032,8 +1103,8 @@ export const App: React.FC = () => {
   }, [rawStations, availabilityRefreshTick]);
 
   const handleRefreshStationAvailability = useCallback(
-    async (station: ChargingStation) => {
-      if (station.pdcIds.length === 0) return;
+    async (station: ChargingStation): Promise<boolean> => {
+      if (station.pdcIds.length === 0) return false;
       try {
         const fetched = await fetchDynamicStatusesForPdcIds(
           station.pdcIds,
@@ -1042,13 +1113,16 @@ export const App: React.FC = () => {
         );
         const nextAvail = computeStationAvailability(station, fetched);
         setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
+        setAvailabilityError(null);
         if (nextAvail.knownCount === 0 && nextAvail.staleCount > 0) {
           showToast('⚠️ Données opérateur trop anciennes (état non fiable)');
         } else {
           showToast('🔄 Disponibilité vérifiée');
         }
+        return true;
       } catch {
         showToast('Impossible d’actualiser la disponibilité pour le moment.');
+        return false;
       }
     },
     [showToast]
@@ -1059,6 +1133,7 @@ export const App: React.FC = () => {
   // Real driving distances from origin (GPS if active nearby, else searched center) via OSRM Table API
   useEffect(() => {
     if (isRouteActive || rawStations.length === 0) {
+      setRoadDistanceDegraded(false);
       return;
     }
 
@@ -1080,10 +1155,12 @@ export const App: React.FC = () => {
         );
         if (!active) return;
         setRoadDistanceState({ originKey, entries: fetched });
+        setRoadDistanceDegraded(ordered.length > 0 && Object.keys(fetched).length === 0);
       } catch {
         if (!active) return;
         // Fallback cleanly to Haversine straight-line distanceKm and settle originKey
         setRoadDistanceState({ originKey, entries: {} });
+        setRoadDistanceDegraded(true);
       } finally {
         if (active) setIsLoadingRoad(false);
       }
@@ -1629,12 +1706,17 @@ export const App: React.FC = () => {
                       )}
                     </div>
                   )}
+                  {placeSearchError && !isSearchingPlace && (
+                    <p className="field-error-text" role="alert" style={{ marginTop: '0.4rem', marginBottom: 0 }}>
+                      {placeSearchError}
+                    </p>
+                  )}
                 </>
               ) : (
                 <div className="route-form-card">
                   <div className="route-origin-row">
                     <span>
-                      {routeOrigin ? (
+                      {routeOrigin && routeOrigin.source !== 'gps' ? (
                         <>
                           Départ choisi : <strong>{routeOrigin.label}</strong>
                         </>
@@ -1766,6 +1848,12 @@ export const App: React.FC = () => {
                       </div>
                     )}
 
+                    {originSearchError && !isSearchingOrigin && (
+                      <p className="field-error-text" role="alert" style={{ marginTop: '0.25rem', marginBottom: 0 }}>
+                        {originSearchError}
+                      </p>
+                    )}
+
                     <div className="route-dest-row">
                       <div className="search-field-wrap" style={{ position: 'relative' }}>
                         <Search size={16} className="search-icon" aria-hidden="true" />
@@ -1853,7 +1941,25 @@ export const App: React.FC = () => {
                     </div>
                   )}
 
-                  {routeError && <p className="field-error-text" style={{ marginTop: '0.45rem', marginBottom: 0 }}>{routeError}</p>}
+                  {destSearchError && !isSearchingDest && (
+                    <p className="field-error-text" role="alert" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
+                      {destSearchError}
+                    </p>
+                  )}
+
+                  {routeError && (
+                    <div className="route-error-row" role="alert">
+                      <p className="field-error-text" style={{ margin: 0 }}>{routeError}</p>
+                      <button
+                        type="button"
+                        className="discard-draft-btn"
+                        disabled={isLoadingRoute}
+                        onClick={() => void handleComputeRoute()}
+                      >
+                        Réessayer
+                      </button>
+                    </div>
+                  )}
 
                   {activeRoute && (
                     <div className="route-summary-bar">
@@ -2109,6 +2215,55 @@ export const App: React.FC = () => {
               </div>
             )}
 
+            {!isLoading &&
+              (availabilityError || ocpiError || (!isRouteActive && !isRoadPending && roadDistanceDegraded)) && (
+                <div className="degraded-notice-bar" role="status">
+                  <div className="degraded-notice-items">
+                    {availabilityError && (
+                      <span>Disponibilité inconnue (flux temps réel indisponible)</span>
+                    )}
+                    {ocpiError && (
+                      <span>Tarifs horaires OCPI indisponibles — grilles indicatives affichées</span>
+                    )}
+                    {!isRouteActive && !isRoadPending && roadDistanceDegraded && (
+                      <span>Distances routières OSRM indisponibles — affichage à vol d’oiseau</span>
+                    )}
+                  </div>
+                  <div className="degraded-notice-actions">
+                    {availabilityError && (
+                      <button
+                        type="button"
+                        className="discard-draft-btn"
+                        disabled={isLoadingAvailability}
+                        onClick={() => {
+                          bypassAvailCacheRef.current = true;
+                          setAvailabilityRefreshTick((t) => t + 1);
+                        }}
+                      >
+                        Réessayer dispo
+                      </button>
+                    )}
+                    {ocpiError && (
+                      <button
+                        type="button"
+                        className="discard-draft-btn"
+                        onClick={() => {
+                          fetchOcpiTariffIndex(undefined, true)
+                            .then((idx) => {
+                              setOcpiIndex(idx);
+                              setOcpiError(false);
+                              showToast('🔄 Tarifs OCPI actualisés');
+                            })
+                            .catch(() => setOcpiError(true));
+                        }}
+                      >
+                        Réessayer tarifs
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
             {/* Map */}
             {viewMode !== 'list' && (
               <StationMap
@@ -2143,7 +2298,7 @@ export const App: React.FC = () => {
                     <div className="skeleton-card" />
                     <div className="skeleton-card" />
                   </div>
-                ) : visibleStations.length === 0 ? (
+                ) : visibleStations.length === 0 && !fetchError ? (
                   <div className="empty-state-card">
                     <Zap size={28} aria-hidden="true" />
                     <h3>Aucune station trouvée avec ces filtres</h3>
@@ -2212,67 +2367,71 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'simulator' && (
-          <SimulatorView
-            vehicle={vehicle}
-            customVehicles={customVehicles}
-            stations={simulatorStations}
-            locationLabel={location.label}
-            activeSubscriptions={activeSubscriptions}
-            onUpdateVehicle={updateVehicle}
-            onAddCustomVehicle={handleAddCustomVehicle}
-            onDeleteCustomVehicle={handleDeleteCustomVehicle}
-            onSelectStation={(st) => setSelectedStationId(st.id)}
-            onToggleSubscription={handleToggleSubscription}
-          />
+          <React.Suspense fallback={<div className="tab-loading-fallback">Chargement du simulateur…</div>}>
+            <SimulatorView
+              vehicle={vehicle}
+              customVehicles={customVehicles}
+              stations={simulatorStations}
+              locationLabel={location.label}
+              activeSubscriptions={activeSubscriptions}
+              onUpdateVehicle={updateVehicle}
+              onAddCustomVehicle={handleAddCustomVehicle}
+              onDeleteCustomVehicle={handleDeleteCustomVehicle}
+              onSelectStation={(st) => setSelectedStationId(st.id)}
+              onToggleSubscription={handleToggleSubscription}
+            />
+          </React.Suspense>
         )}
 
         {activeTab === 'logbook' && (
-          <LogbookView
-            logs={logs}
-            favorites={favorites}
-            overrides={overrides}
-            vehicle={vehicle}
-            onAddLog={() => {
-              setLogModalPrefill(null);
-              setIsLogModalOpen(true);
-            }}
-            onDeleteLog={handleDeleteLog}
-            onRemoveFavorite={(id) => {
-              const next = favorites.filter((f) => f.id !== id);
-              setFavorites(next);
-              saveFavorites(next);
-              showToast('Favori retiré');
-            }}
-            onLogFromFavorite={(fav) => {
-              const ov = overrides[fav.id];
-              setLogModalPrefill({
-                stationId: fav.id,
-                stationName: fav.name,
-                operator: fav.brand || fav.operator,
-                pricePerKwh: ov ? ov.pricePerKwh : fav.lastKnownPricePerKwh,
-                powerKw: fav.maxPowerKw,
-              });
-              setIsLogModalOpen(true);
-            }}
-            onDeleteOverride={handleDeleteOverride}
-            onUpdateOverride={(stationId, price) => {
-              const existing = overrides[stationId];
-              if (!existing) return;
-              const next = {
-                ...overrides,
-                [stationId]: {
-                  ...existing,
-                  pricePerKwh: price,
-                  updatedAt: new Date().toISOString(),
-                },
-              };
-              setOverrides(next);
-              savePriceOverrides(next);
-              showToast('Tarif mis à jour');
-            }}
-            onExportJson={handleExportJson}
-            onImportJson={handleImportJson}
-          />
+          <React.Suspense fallback={<div className="tab-loading-fallback">Chargement du carnet…</div>}>
+            <LogbookView
+              logs={logs}
+              favorites={favorites}
+              overrides={overrides}
+              vehicle={vehicle}
+              onAddLog={() => {
+                setLogModalPrefill(null);
+                setIsLogModalOpen(true);
+              }}
+              onDeleteLog={handleDeleteLog}
+              onRemoveFavorite={(id) => {
+                const next = favorites.filter((f) => f.id !== id);
+                setFavorites(next);
+                saveFavorites(next);
+                showToast('Favori retiré');
+              }}
+              onLogFromFavorite={(fav) => {
+                const ov = overrides[fav.id];
+                setLogModalPrefill({
+                  stationId: fav.id,
+                  stationName: fav.name,
+                  operator: fav.brand || fav.operator,
+                  pricePerKwh: ov ? ov.pricePerKwh : fav.lastKnownPricePerKwh,
+                  powerKw: fav.maxPowerKw,
+                });
+                setIsLogModalOpen(true);
+              }}
+              onDeleteOverride={handleDeleteOverride}
+              onUpdateOverride={(stationId, price) => {
+                const existing = overrides[stationId];
+                if (!existing) return;
+                const next = {
+                  ...overrides,
+                  [stationId]: {
+                    ...existing,
+                    pricePerKwh: price,
+                    updatedAt: new Date().toISOString(),
+                  },
+                };
+                setOverrides(next);
+                savePriceOverrides(next);
+                showToast('Tarif mis à jour');
+              }}
+              onExportJson={handleExportJson}
+              onImportJson={handleImportJson}
+            />
+          </React.Suspense>
         )}
         <footer className="app-sources-footer">
           <span>

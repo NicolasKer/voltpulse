@@ -6,6 +6,7 @@ import {
   computeSubscriptionBreakeven,
   estimateChargeSession,
   formatPriceKwh,
+  formatVerifiedDateFr,
 } from '../utils/tariffParser';
 import {
   formatDuration,
@@ -606,6 +607,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             .sort((a, b) => (a.be.breakEvenKwh ?? 9999) - (b.be.breakEvenKwh ?? 9999))
             .map(({ plan, be }) => {
               const isActive = activeSubscriptions.includes(plan.id);
+              const verifiedFr = formatVerifiedDateFr(plan.verifiedAt);
+              const isDynamicSub = Boolean(plan.discountPercent || plan.discountEurPerKwh);
               return (
                 <div
                   key={plan.id}
@@ -614,7 +617,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   <div className="sub-detail-head">
                     <div>
                       <strong>{plan.name}</strong>
-                      <span className="sub-monthly-tag"> · {plan.monthlyLabel}</span>
+                      <span className="sub-monthly-tag">
+                        {' · '}
+                        {plan.monthlyLabel}
+                        {verifiedFr ? ` · vérifié le ${verifiedFr}` : ''}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -627,9 +634,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   </div>
                   <div className="sub-detail-rates">
                     <strong>
-                      {plan.discountPercent ? '~' : ''}
+                      {isDynamicSub ? '~' : ''}
                       {formatPriceKwh(be.effectiveSubPricePerKwh, true)}
-                      {plan.discountPercent ? ` (-${plan.discountPercent} %)` : ''}
+                      {plan.discountPercent
+                        ? ` (-${plan.discountPercent} %)`
+                        : plan.discountEurPerKwh
+                        ? ` (-${formatPriceKwh(plan.discountEurPerKwh, true)})`
+                        : ''}
                     </strong>{' '}
                     vs <span>{formatPriceKwh(be.baselinePublicPerKwh, true)}</span> sans abo
                     {be.isProfitable && (
