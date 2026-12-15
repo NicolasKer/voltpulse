@@ -293,3 +293,52 @@ Réglages du dépôt GitHub complétés dans la foulée :
 - **Limites de vérification honnêtes** : les deux formulaires `.yml` (`.github/ISSUE_TEMPLATE/erreur-donnees.yml` et `bug.yml`) n'ont pas pu être validés localement par `pyyaml` (module absent de l'environnement) ni contrôlés visuellement via l'écran connecté « New issue » sur GitHub (l'API GraphQL `issueTemplates` ne renvoie que les anciens modèles `.md`). Un contrôle visuel rapide en session GitHub connectée reste recommandé.
 - **Recommandation globale** : privilégier désormais le retour d'usage réel sur la route — et, si le projet s'étend, traiter la dette technique (découpage de `src/App.tsx`, datation `verifiedAt` des autres grilles réseau, *code-splitting* du bundle > 500 Ko) plutôt que d'ajouter de nouveaux fichiers de gouvernance.
 
+---
+
+## 3. Dette technique légère — traiter le risque produit, pas la propreté (15/12/2026)
+
+Suite au retour critique ci-dessus, arbitrage du propriétaire : oui à la dette qui peut produire un faux prix ou un écran vide, non au grand refactor d'architecture tant que l'application répond au besoin. Périmètre volontairement léger, par ordre de priorité.
+
+### 3.1 Dater et vérifier les grilles tarifaires codées en dur (prioritaire)
+
+Constat : dans `src/data/networkTariffs.ts`, seule la règle `izivia-fast` porte `verifiedAt: '2026-12-13'` ; les autres règles réseau (IECharge, Lidl, Tesla, Carrefour, Electra, Powerdot, Driveco, E.Leclerc, Aldi, ENGIE Vianeo, TotalEnergies, IONITY, Fastned, R3, Atlante, bp pulse, Mobilize, EVzen, Zunder, Allego, Izivia, Freshmile, e-Totem, eborn, Révéo, Belib', Ouest Charge, Bump, Mobive, Metropolis, Qovoltis, Stations-e, Greenspot…) et les 6 abonnements ne sont pas datés. C'est exactement le mécanisme du bug Happy Hours IZIVIA : une grille juste un jour, fausse ensuite, sans signal.
+
+Demandé :
+1. Ajouter `verifiedAt` à chaque règle réseau et à chaque abonnement, avec la date réelle de vérification de la valeur (pas une date fictive commune : si la valeur n'est pas revérifiée, le dire dans la réponse).
+2. Revérifier en priorité les réseaux réellement utilisés sur les trajets habituels et les moins chers affichés (ceux qui influencent le tri et les détours), plutôt que de prétendre tout revérifier d'un coup.
+3. Quand le prix affiché vient d'une grille codée en dur, afficher la date de vérification dans la fiche (comme déjà fait pour IZIVIA Fast), pour que l'utilisateur sache à quel point le prix est frais.
+4. Test unitaire : toute règle réseau et tout abonnement possèdent un `verifiedAt` au format `YYYY-MM-DD`.
+
+### 3.2 Repli propre quand une API publique tombe
+
+Constat : dépendance directe, sans backend, à OSRM public (itinéraires), `tabular-api.data.gouv.fr` (disponibilité et tarifs OCPI) et aux flux IRVE. Une instance de démo limitée en débit ou un timeout ne doit pas produire un écran vide, un trajet impossible sans explication, ni des prix silencieusement faux.
+
+Demandé :
+1. Vérifier et documenter le comportement actuel en cas d'échec/timeout de chaque source (itinéraire, disponibilité, OCPI, géocodage).
+2. Message explicite et actionnable en cas d'échec (« itinéraire indisponible, réessayer », « disponibilité inconnue »), jamais de donnée périmée présentée comme fraîche.
+3. Conserver l'usage dégradé quand c'est possible : bornes et prix connus restent affichables même si l'itinéraire ou la disponibilité échoue.
+4. Pas de backend, pas de clé d'API, pas de nouveau service payant dans ce point.
+
+### 3.3 Opportuniste, seulement si le chantier reste petit
+
+- **Code-splitting** : bundle JS de 506,77 Ko (154,69 Ko gzip, avertissement Vite vérifié au build le 15/12/2026). Charger Simulateur et Carnet en `lazy` si cela tient en quelques lignes sans toucher à la logique ; sinon, reporter.
+- **Regex d'adresses/noms** (`src/utils/textFormat.ts`) : ne pas réécrire. Ajouter un test à chaque faux positif constaté sur le terrain, rien de plus.
+- **Libellé mineur** déjà signalé : « Départ choisi : Ma position » → « Départ : Ma position » en mode trajet, si la correction est triviale.
+
+### Explicitement hors périmètre
+
+- **Pas de découpage général de `src/App.tsx`** (~2 421 lignes) dans ce point. Le découpage se fera par morceaux, le jour où une fonctionnalité réelle oblige à toucher lourdement une zone, avec retest de cette zone.
+- Pas de nouveau fichier de gouvernance, pas de processus supplémentaire.
+- Aucune évolution fonctionnelle déguisée en dette technique.
+
+### Critères d'acceptation
+
+- [ ] Chaque règle réseau et chaque abonnement portent un `verifiedAt` sincère ; les réseaux prioritaires sont revérifiés et leurs valeurs corrigées si besoin.
+- [ ] La fiche affiche la date de vérification quand le prix vient d'une grille codée en dur.
+- [ ] Échec simulé ou constaté d'OSRM / tabular-api : message clair, pas d'écran vide, pas de donnée périmée présentée comme fraîche.
+- [ ] `npm test` et `npm run build` verts ; taille du bundle rapportée si le code-splitting est fait.
+- [ ] Aucune régression sur les points clos : prix inconnu, départ libre en trajet, Happy Hours IZIVIA, filtre Dispo, simulateur.
+
+## Réponse Gemini (point 3)
+
+(À compléter par Gemini dans ce fichier : ce qui est fait, ce qui est reporté et pourquoi, commit sur `main`, valeurs tarifaires corrigées le cas échéant avec leurs dates de vérification.)
