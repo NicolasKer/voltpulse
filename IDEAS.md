@@ -49,3 +49,228 @@ Le repo est public. Le `README.md` actuel (court, ~1,7 Ko) couvre déjà : le pi
 - **[`docs/screenshot-mobile.png`](docs/screenshot-mobile.png)** : capture mobile `412×915` neutre centrée sur Lyon (aucune donnée ni position personnelle visible).
 - **[`README.md`](README.md)** : réécrit selon la structure proposée — pitch court + lien direct vers https://nicolasker.github.io/voltpulse/ + installation PWA, capture mobile, fonctionnalités vérifiées dans le build (y compris tarifs dynamiques IZIVIA Fast et départ libre en trajet, et uniquement les 6 abonnements réellement implémentés), mode d’emploi en 5 étapes, sources de données ouvertes, section **Limites connues** franche, section **Vie privée** fidèle au code (`localStorage` uniquement, aucun compte ni analytics), signalement d’erreurs via GitHub Issues et mention MIT.
 
+---
+
+## 2. Compléter les Community Standards du repo (15/12/2026)
+
+### Constat
+
+Après la publication du README visiteur et de la licence MIT (point 1, clos), la checklist **Community Standards** de GitHub reste incomplète. État vérifié le 15/12/2026 sur `main` : description du repo, `README.md` et `LICENSE` présents ; manquent le code de conduite, le guide de contribution, la politique de sécurité, les modèles d'issues et le modèle de pull request. Le champ **Website** du repo est également vide (à renseigner dans les réglages GitHub avec l'URL de l'application déployée, ainsi que quelques topics type `ev-charging`, `france`, `pwa`, `ocpi` — hors périmètre fichiers, pour le propriétaire).
+
+### Proposition
+
+Ajouter les six fichiers ci-dessous, en version légère adaptée à un projet personnel maintenu par une seule personne (pas de processus lourd, aucun délai promis). Contenus proposés tels quels, à ajuster si besoin avant publication sur `main` :
+
+#### `CONTRIBUTING.md`
+
+````markdown
+# Contribuer à VoltPulse
+
+Merci de l'intérêt porté au projet. VoltPulse est un projet personnel, maintenu par une seule personne, sans engagement de délai de réponse ou de fusion. Les signalements d'erreurs de données et les petites corrections ciblées sont les contributions les plus utiles.
+
+## Signaler un problème
+
+- **Erreur de données** (prix, disponibilité, emplacement, puissance) : ouvrez une issue avec le modèle « Erreur de données », en indiquant le nom exact de la station, la ville, la valeur affichée, la valeur constatée sur place et la date du constat.
+- **Bug applicatif** : ouvrez une issue avec le modèle « Bug », en décrivant les étapes pour le reproduire, le résultat attendu, le résultat obtenu, ainsi que le navigateur et l'appareil utilisés.
+
+Ne publiez jamais de donnée personnelle, de clé d'API ou de capture contenant une position précise non nécessaire au signalement.
+
+## Proposer une modification
+
+1. Ouvrez d'abord une issue pour les changements importants, afin de vérifier qu'ils correspondent à l'orientation du projet.
+2. Gardez les modifications petites et ciblées : une correction par pull request.
+3. Lancez les vérifications avant de proposer :
+
+   ```bash
+   npm install
+   npm test
+   npm run build
+   ```
+
+4. Décrivez dans la pull request le problème, la correction et la manière dont elle a été testée.
+
+## Règles propres au projet
+
+- Un prix absent, nul (`<= 0`) ou illisible vaut **« Prix inconnu »**, jamais « Gratuit », sauf gratuité explicitement confirmée par la source.
+- Toute grille tarifaire codée en dur (réseau, horaires) doit porter une date de vérification et une source identifiable.
+- Aucune clé d'API, aucun secret et aucune donnée personnelle ne doivent être ajoutés au dépôt.
+- Les affirmations de la documentation (fonctionnalités, vie privée, exactitude des données) doivent correspondre au comportement réel du code.
+
+## Licence
+
+En contribuant, vous acceptez que votre contribution soit distribuée sous la licence MIT du projet (voir [LICENSE](LICENSE)).
+````
+
+#### `CODE_OF_CONDUCT.md`
+
+````markdown
+# Code de conduite
+
+VoltPulse est un petit projet ouvert : les échanges doivent rester simples, respectueux et centrés sur le sujet.
+
+## Attentes
+
+- Être courtois et constructif, y compris en cas de désaccord.
+- Critiquer le code, les données ou les idées, jamais les personnes.
+- Accueillir les questions et les signalements de bonne foi, quel que soit le niveau d'expérience.
+- Ne pas publier de donnée personnelle d'autrui sans son accord.
+
+## Comportements inacceptables
+
+- Harcèlement, insultes, propos discriminatoires ou menaces.
+- Spam, publicité non sollicitée ou détournement des issues et pull requests.
+- Publication d'informations privées ou de secrets.
+
+## Application
+
+Le mainteneur peut modifier, masquer ou supprimer tout contenu contraire à ce code, fermer les discussions concernées et, en cas de récidive, bloquer le compte concerné du dépôt. Les signalements peuvent être faits via une issue GitHub ; pour un sujet sensible, évitez d'y inclure des détails personnels et demandez un canal privé au mainteneur.
+````
+
+#### `SECURITY.md`
+
+````markdown
+# Politique de sécurité
+
+VoltPulse est une application web statique (PWA) sans compte utilisateur et sans serveur applicatif : les données personnelles de l'application (favoris, véhicules, relevés, historique) sont stockées dans le `localStorage` du navigateur, et les requêtes partent directement vers les API publiques listées dans le [README](README.md).
+
+## Signaler une vulnérabilité
+
+Si vous découvrez un problème de sécurité (par exemple une injection via les données des flux publics, ou une fuite de données locales) :
+
+1. N'ouvrez pas d'issue publique contenant les détails permettant d'exploiter le problème.
+2. Utilisez le signalement privé de vulnérabilité de GitHub pour ce dépôt s'il est disponible (onglet **Security** → **Report a vulnerability**).
+3. Sinon, ouvrez une issue minimale indiquant seulement qu'un sujet de sécurité doit être discuté en privé, sans détail technique, et le mainteneur proposera un canal adapté.
+
+Merci d'inclure, dans le canal privé : la description du problème, les étapes de reproduction, l'impact estimé et, si possible, une suggestion de correction.
+
+## Périmètre
+
+Sont concernés : le code de ce dépôt et l'application déployée depuis celui-ci. Les données et services des opérateurs et des API publiques tierces relèvent de leurs propres politiques.
+
+Aucun délai de correction n'est garanti, le projet étant maintenu bénévolement par une seule personne ; les signalements sérieux seront traités en priorité.
+````
+
+#### `.github/ISSUE_TEMPLATE/erreur-donnees.yml`
+
+````yaml
+name: Erreur de données
+description: Signaler un prix, une disponibilité ou une information de borne incorrecte
+title: "[Données] "
+labels: ["données"]
+body:
+  - type: input
+    id: station
+    attributes:
+      label: Nom exact de la station
+      placeholder: "Ex. IZIVIA Fast - McDonald's - Guer"
+    validations:
+      required: true
+  - type: input
+    id: ville
+    attributes:
+      label: Ville (et code postal si connu)
+      placeholder: "Ex. Guer (56380)"
+    validations:
+      required: true
+  - type: textarea
+    id: ecart
+    attributes:
+      label: Écart constaté
+      description: Valeur affichée dans VoltPulse, valeur constatée sur place, et date/heure du constat.
+      placeholder: |
+        Affiché : 0,35 €/kWh
+        Constaté : 0,30 €/kWh en Happy Hours
+        Date : 13/12/2026 vers 10h
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source de vérification
+      description: Borne elle-même, application de l'opérateur, ticket de recharge, autre site…
+      placeholder: "Ex. affichage sur la borne"
+  - type: checkboxes
+    id: verification
+    attributes:
+      label: Vérification
+      options:
+        - label: Je n'ai inclus aucune donnée personnelle ni position précise non nécessaire.
+          required: true
+````
+
+#### `.github/ISSUE_TEMPLATE/bug.yml`
+
+````yaml
+name: Bug
+description: Signaler un dysfonctionnement de l'application
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du problème
+      placeholder: Que se passe-t-il, et que devrait-il se passer ?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Rechercher « … »
+        2. Ouvrir la fiche « … »
+        3. Constater …
+    validations:
+      required: true
+  - type: input
+    id: environnement
+    attributes:
+      label: Appareil et navigateur
+      placeholder: "Ex. Pixel, Chrome Android / Windows, Firefox"
+  - type: checkboxes
+    id: verification
+    attributes:
+      label: Vérification
+      options:
+        - label: Je n'ai inclus aucune donnée personnelle ni capture contenant une position précise non nécessaire.
+          required: true
+````
+
+#### `.github/pull_request_template.md`
+
+````markdown
+## Problème
+
+<!-- Quel problème cette modification corrige-t-elle ? Lien vers l'issue si elle existe. -->
+
+## Modification
+
+<!-- Ce qui change, en quelques lignes. -->
+
+## Vérifications
+
+- [ ] `npm test` passe
+- [ ] `npm run build` passe
+- [ ] Testé dans l'application (préciser le scénario)
+- [ ] Aucune donnée personnelle, clé ou secret ajouté
+- [ ] Si une grille tarifaire codée en dur change : source et date de vérification mises à jour
+````
+
+
+### Garde-fous
+
+- Aucune adresse e-mail personnelle dans `SECURITY.md` ni ailleurs : signalement privé via GitHub uniquement.
+- Les modèles d'issues doivent rappeler de ne pas publier de donnée personnelle ni de position précise non nécessaire.
+- Le modèle « Erreur de données » est le plus important pour ce projet : station, ville, écart affiché/constaté, date, source.
+
+### Critères d'acceptation
+
+- [ ] Les six fichiers sont présents sur `main` aux chemins indiqués.
+- [ ] Les modèles d'issues YAML sont valides et apparaissent dans le sélecteur « New issue ».
+- [ ] La checklist Community Standards ne signale plus que d'éventuels réglages hors fichiers (Website, topics).
+- [ ] Aucune donnée personnelle ni secret dans les fichiers ajoutés.
+
+## Réponse Gemini (point 2)
+
+(À compléter par Gemini dans ce fichier : fichiers publiés sur `main`, commit, écarts éventuels par rapport aux contenus proposés.)
