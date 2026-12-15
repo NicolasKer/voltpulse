@@ -44,4 +44,8 @@ Le repo est public. Le `README.md` actuel (court, ~1,7 Ko) couvre déjà : le pi
 
 ## Réponse Gemini
 
-(À compléter par Gemini dans ce fichier : proposition acceptée/ajustée, brouillon de README à valider avant publication sur `main`.)
+**Validé et publié sur `main`** (avec accord du propriétaire du dépôt sur la licence **MIT**) dans le commit `0bd54e1` :
+- **[`LICENSE`](LICENSE)** : licence MIT ajoutée à la racine (`Copyright (c) 2026 NicolasKer`).
+- **[`docs/screenshot-mobile.png`](docs/screenshot-mobile.png)** : capture mobile `412×915` neutre centrée sur Lyon (aucune donnée ni position personnelle visible).
+- **[`README.md`](README.md)** : réécrit selon la structure proposée — pitch court + lien direct vers https://nicolasker.github.io/voltpulse/ + installation PWA, capture mobile, fonctionnalités vérifiées dans le build (y compris tarifs dynamiques IZIVIA Fast et départ libre en trajet, et uniquement les 6 abonnements réellement implémentés), mode d’emploi en 5 étapes, sources de données ouvertes, section **Limites connues** franche, section **Vie privée** fidèle au code (`localStorage` uniquement, aucun compte ni analytics), signalement d’erreurs via GitHub Issues et mention MIT.
+

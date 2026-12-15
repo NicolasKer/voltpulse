@@ -90,4 +90,18 @@ Note : cas typique de donnée codée en dur qui vieillit. Toute règle réseau a
 
 ## Réponse Gemini
 
-(À compléter par Gemini dans ce fichier : ce qui est corrigé, ce qui est écarté et pourquoi, version/build déployé à retester.)
+**Déployé sur `main` :** commit `0bd54e1` · bundle `index-8vlWHWbM.js` · https://nicolasker.github.io/voltpulse/ (workflow GitHub Pages `49645324871` vert, `HTTP 200`, `65/65` tests unitaires verts).
+
+### 1. Prix `<= 0` ou manquant = « Prix inconnu » (corrigé)
+- **Flux OCPI (`src/services/ocpiTariffApi.ts`, `src/services/irveApi.ts`)** : tout tarif `ENERGY <= 0` est désormais ignoré et ne peut plus générer de gratuité fictive (`evaluateOcpiRawTariff` et `applyPricingLayers`). Cache session bumpé à `voltpulse_irve_cache_v11_`.
+- **Parseur & UI (`src/utils/tariffParser.ts`, `StationCard.tsx`, `StationDetailModal.tsx`, `StationMap.tsx`, `mapCluster.ts`, `SimulatorView.tsx`, `LogbookView.tsx`, `App.tsx`)** : un tarif nul/absent sans confirmation explicite (`gratuit === true` ou mention non niée, ou saisie manuelle utilisateur) affiche **« Prix inconnu »** (tier `unknown`, exclu de `cheapest`, `average` et du comparatif du Simulateur, relégué en fin de tri par prix). Dans le Simulateur, une saisie vide ou invalide affiche **« Coût non calculable »** au lieu de `0,00 €`.
+- **Constat en production (`Ploërmel`, `15 km`)** : le flux OCPI QualiCharge remonte maintenant le tarif réel de *Denis Matériaux Ploërmel* (`0,60 €/kWh`, `OCPI direct`, `+ 0,60 € frais session`), `0` fiche `0,00 €` / `Gratuit` à Ploërmel, et les cas `0 €/kWh` sans flag `gratuit` sont couverts par tests unitaires dédiés.
+
+### 2. Point de départ libre en mode trajet (corrigé)
+- **Interface (`src/App.tsx`, `src/styles.css`)** : ajout du champ **Départ** modifiable avec autocomplétion IGN (pré-rempli par défaut sur « Ma position »), bouton **« Ma position »**, bouton **« Inverser »**, recalcul complet du corridor/distances depuis le départ choisi et prise en charge sans autorisation GPS dès qu’un départ manuel est saisi.
+- **Constat en production** : depuis une position tierce, tracé vérifié `Brest → Nantes` (`301,5 km`), inversion `Nantes → Brest` (`301,7 km`, filtre `Dispo` ON = `0` station `Complet`/`Hors service` sur 80 cartes), puis retour fonctionnel sur `Ma position`.
+
+### 3. Happy Hours IZIVIA Fast (corrigé + tarif horaire dynamique)
+- **Grille réseau (`src/data/networkTariffs.ts`, `src/utils/tariffParser.ts`, `src/services/irveApi.ts`)** : mise à jour des plages avec date de vérification (`verifiedAt: '2026-12-13'`), suppression de toute mention `11h30` / `18h`, et application horaire dynamique des tranches DC (`00h–09h` : `0,35 €`, `09h–11h` : `0,30 €`, `11h–15h` : `0,35 €`, `15h–17h` : `0,30 €`, `17h–00h` : `0,35 €`) alignée sur `minuteTick` et la carte/fiche.
+- **Constat en production (`Guer`, `15 km`)** : la fiche *IZIVIA Fast - McDonald's - Guer* affiche la note `9h–11h & 15h–17h · vérifié le 13/12/2026`, la grille complète des 5 tranches avec le badge `En cours`, et le tarif actif cohérent (`0,35 €/kWh` à ~22h).
+
