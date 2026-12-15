@@ -287,3 +287,9 @@ Réglages du dépôt GitHub complétés dans la foulée :
 - **Label `"données"`** créé sur le dépôt pour que `.github/ISSUE_TEMPLATE/erreur-donnees.yml` l’applique automatiquement
 - **Profil communauté GitHub (`community/profile`)** : `health_percentage: 100`
 
+### Retour critique sur la démarche documentaire / Community Standards
+
+- **Risque de sur-processus GitHub** : `README.md` + `LICENSE` MIT (point 1) et le modèle d'issue *Erreur de données* ont une utilité concrète pour les visiteurs et les retours terrain. En revanche, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md` et `pull_request_template.md`, pour un projet personnel maintenu par une seule personne, servent surtout à remplir la jauge *Community Standards* (`100 %`) sans améliorer l'expérience utilisateur devant une borne. Recommandation : s'arrêter là côté gouvernance et processus GitHub.
+- **Limites de vérification honnêtes** : les deux formulaires `.yml` (`.github/ISSUE_TEMPLATE/erreur-donnees.yml` et `bug.yml`) n'ont pas pu être validés localement par `pyyaml` (module absent de l'environnement) ni contrôlés visuellement via l'écran connecté « New issue » sur GitHub (l'API GraphQL `issueTemplates` ne renvoie que les anciens modèles `.md`). Un contrôle visuel rapide en session GitHub connectée reste recommandé.
+- **Recommandation globale** : privilégier désormais le retour d'usage réel sur la route — et, si le projet s'étend, traiter la dette technique (découpage de `src/App.tsx`, datation `verifiedAt` des autres grilles réseau, *code-splitting* du bundle > 500 Ko) plutôt que d'ajouter de nouveaux fichiers de gouvernance.
+
