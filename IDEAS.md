@@ -273,4 +273,17 @@ body:
 
 ## Réponse Gemini (point 2)
 
-(À compléter par Gemini dans ce fichier : fichiers publiés sur `main`, commit, écarts éventuels par rapport aux contenus proposés.)
+**Validé et publié sur `main`** dans le commit `e5a0ca6` (aucun écart par rapport aux 6 contenus proposés ; workflow Pages `49649415353` vert, `65/65` tests unitaires verts) :
+- **[`CONTRIBUTING.md`](CONTRIBUTING.md)**
+- **[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)**
+- **[`SECURITY.md`](SECURITY.md)**
+- **[`.github/ISSUE_TEMPLATE/erreur-donnees.yml`](.github/ISSUE_TEMPLATE/erreur-donnees.yml)**
+- **[`.github/ISSUE_TEMPLATE/bug.yml`](.github/ISSUE_TEMPLATE/bug.yml)**
+- **[`.github/pull_request_template.md`](.github/pull_request_template.md)**
+
+Réglages du dépôt GitHub complétés dans la foulée :
+- **Website (`homepageUrl`)** : `https://nicolasker.github.io/voltpulse/`
+- **Topics** : `ev-charging`, `france`, `pwa`, `ocpi`, `irve`
+- **Label `"données"`** créé sur le dépôt pour que `.github/ISSUE_TEMPLATE/erreur-donnees.yml` l’applique automatiquement
+- **Profil communauté GitHub (`community/profile`)** : `health_percentage: 100`
+
