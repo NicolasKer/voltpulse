@@ -348,9 +348,7 @@ Demandé :
 - **Deux options soumises à arbitrage avant implémentation** :
   - **Option A (recommandée, plus honnête)** : revérifier réellement sur sources officielles les réseaux prioritaires (grands réseaux rapides + moins chers qui influencent le tri et les détours) et les 6 abonnements, et autoriser `verifiedAt: null` sur les grilles non revérifiées ou trop hétérogènes localement ; le test unitaire vérifie `verifiedAt === null || /^\d{4}-\d{2}-\d{2}$/`, et la fiche affiche *« Grille indicative (non datée) »* lorsque `verifiedAt` vaut `null`.
   - **Option B** : revérifier systématiquement toutes les règles réseau et les 6 abonnements pour que 100 % portent une date réelle `YYYY-MM-DD`, quitte à nuancer la note descriptive sur les syndicats multi-tarifs.
-- **Statut** : en attente d'arbitrage du propriétaire (Option A vs Option B) avant d'implémenter le point 3 sur `main`.
-
-*(La section implémentation — commit sur `main`, ce qui est fait/reporté, valeurs tarifaires corrigées avec dates de vérification — sera complétée ici après réalisation.)*
+- **Statut** : implémenté et déployé sur `main` suite à l'arbitrage ci-dessous.
 
 
 ### Arbitrage du propriétaire (15/12/2026) : Option A retenue
@@ -364,3 +362,48 @@ La contradiction signalée dans l'avis ci-dessus est reconnue : l'exigence initi
 5. Le reste du point 3 est inchangé : repli propre en cas d'échec des API publiques, code-splitting et tests regex opportunistes, libellé « Départ : Ma position », et toujours aucun découpage général de `src/App.tsx`.
 
 Feu vert pour implémenter le point 3 sur `main` dans ce périmètre, puis compléter la section implémentation ci-dessus (commit, valeurs corrigées avec dates, ce qui est reporté et pourquoi).
+
+### Implémentation réalisée (Option A — 15/12/2026)
+
+**Déployé sur `main` :** commit `b4555fe` · bundle principal `index-cIjBU5dw.js` · workflow GitHub Pages `49653705204` vert · `HTTP 200` · `75/75` tests unitaires verts (`10` fichiers).
+
+#### 3.1 Grilles tarifaires et abonnements datés (`src/data/networkTariffs.ts`, `src/utils/tariffParser.ts`, `StationDetailModal.tsx`, `SettingsModal.tsx`, `SimulatorView.tsx`, `StationCard.tsx`, `README.md`)
+- **Réseaux prioritaires vérifiés et datés (`16/16`)** :
+  - **Inchangés et datés `2026-12-13` / `2026-12-15`** : `izivia-fast` (`0,35 €`, Happy Hours `9h–11h & 15h–17h` à `0,30 €`, `verifiedAt: '2026-12-13'`), `iecharge` (`0,25 €`, `2026-12-15`), `lidl` (`AC 0,29 € · DC 0,39 €`, note Lidl Plus `0,18 €/0,29 €`, `2026-12-15`), `tesla` (repli `0,45 €` + priorité OCPI, `2026-12-15`), `carrefour` (`AC 0,30 € · DC 0,49 € · HPC 0,54 €`, `2026-12-15`), `electra` (`0,54 €`, dynamique appli `~0,39–0,64 €`, `2026-12-15`), `powerdot` (`AC 0,39 € · DC 0,49 € · HPC 0,54 €`, `2026-12-15`), `aldi` (`AC 0,29 € · DC 0,42 €`, `2026-12-15`), `totalenergies` (`AC 0,38 € · DC ≤50 kW 0,52 € · >50 kW 0,62 €`, `2026-12-15`), `ionity` (`0,59 €`, `2026-12-15`), `mobilize` (`AC 0,39 € · DC/HPC 0,59 € CB · note passe gratuit Renault 0,46 €`, `2026-12-15`).
+  - **Corrigés après vérification et datés `2026-12-15`** :
+    - `driveco` : `AC 0,39 € → 0,35 €`, `DC 0,49 € → 0,50 €`, `HPC 0,49 € → 0,53 €` (tarifs appli Driveco sans abo).
+    - `leclerc` : `AC 0,30 € → 0,17 €` (tarif officiel Charge E-Lec oct. 2026 ; DC maintenu à `~0,45 €`).
+    - `engie-vianeo` : `DC 0,55 € → 0,54 €` (appli), `HPC 0,62 € → 0,60 €` (CB autoroute).
+    - `fastned` : `DC/HPC 0,59 € → 0,61 €`.
+    - `izivia` (hors Fast) : `DC/HPC 0,48 € → 0,45 €` (moyenne IZIVIA Express `~0,35–0,55 €`).
+- **6 abonnements vérifiés et datés `2026-12-15`** :
+  - **Electra (`id: 'electra'` conservé pour compatibilité `localStorage`)** : `Electra+ Boost` (19,99 €/mois, `0,29 €`) arrêté par l'opérateur → remplacé par **`Electra+ Smart`** (`4,99 €/mois`, remise fixe `-0,20 €/kWh` via nouveau champ `discountEurPerKwh`, soit `~0,34 €` sur base `0,54 €`).
+  - **Mobilize Pass Intense** : `4,99 €/mois → 5,99 €/mois` (`0,39 €/kWh` sur Mobilize).
+  - **Fastned Gold** : remise `-30 %` sur référence actualisée à `0,61 €` (`0,41 € → ~0,43 €/kWh`, `11,99 €/mois`).
+  - **ENGIE Vianeo Max** (`9,99 €/mois`, `0,33 €`, réf. publique `0,62 € → 0,60 €`), **Tesla Supercharging** (`9,99 €/mois`, `-25 %`), **IONITY Passport Power** (`11,99 €/mois`, `0,33 €`) : inchangés, datés `2026-12-15`.
+- **18 règles locales / non revérifiées laissées explicitement à `verifiedAt: null`** : `r3`, `atlante`, `bp-pulse`, `evzen`, `zunder`, `allego`, `freshmile`, `etotem`, `eborn`, `reveo`, `belib`, `ouest-charge`, `bump`, `mobive`, `metropolis`, `qovoltis`, `stations-e`, `greenspot`.
+- **Affichage & cache** : la fiche affiche `Grille réseau vérifiée le DD/MM/YYYY` ou `Grille indicative (non datée)` ; cache session IRVE incrémenté (`voltpulse_irve_cache_v12_`).
+- **Tests unitaires (`src/utils/tariffParser.test.ts`)** : contrôle que toute règle et tout abonnement ont `verifiedAt === null` ou un `YYYY-MM-DD` calendaire valide, que les `16` `PRIORITY_NETWORK_IDS` et les `6` abonnements portent une date non nulle, et que les `18` autres règles portent `verifiedAt: null`.
+
+#### 3.2 Timeouts et repli propre sur les API publiques (`src/utils/fetchWithTimeout.ts`, services, `App.tsx`, `StationDetailModal.tsx`)
+- **Utilitaire `fetchWithTimeout`** : annulation propre au bout du délai avec `FetchTimeoutError`, tout en préservant les `AbortError` de l'appelant.
+- **Comportement par source en cas d'échec/timeout** :
+  - **Itinéraire (`routeApi.ts`, timeout `8 s`)** : IGN `bdtopo-osrm` puis repli OSRM ; si les deux échouent, message explicite *« Itinéraire indisponible pour le moment… »* + bouton **Réessayer** dans le formulaire trajet (aucun écran vide).
+  - **Distances routières (`routeApi.ts`, timeout `6 s`/lot)** : si OSRM Table échoue, repli automatique à vol d'oiseau (Haversine) + bandeau compact non bloquant *« Distances routières OSRM indisponibles — affichage à vol d’oiseau »*.
+  - **Bornes IRVE (`irveApi.ts`, timeout `10 s`)** : `tabular-api.data.gouv.fr` puis repli ODRÉ ; en mode trajet, si tous les centres du corridor échouent, lève une erreur explicite (au lieu de renvoyer silencieusement `[]`). En cas d'échec total, la carte vide trompeuse *« Aucune station trouvée avec ces filtres »* est masquée au profit du bandeau d'erreur + **Réessayer**.
+  - **Disponibilité temps réel (`availabilityApi.ts`, timeout `12 s` CSV live / `8 s` tabular)** : si les deux échouent, lève une erreur explicite au lieu de renvoyer `{}` ; `App.tsx` purge les PDC concernés de `availabilityMap` (aucune ancienne disponibilité présentée comme fraîche) et affiche *« Disponibilité inconnue (flux temps réel indisponible) »* + **Réessayer dispo**. Dans `StationDetailModal.tsx`, le bouton **Actualiser** ne passe plus à `Actualisé ✓` si l'appel échoue.
+  - **Tarifs OCPI QualiCharge (`ocpiTariffApi.ts`, timeout `10 s`)** : si le chargement échoue, `App.tsx` signale *« Tarifs horaires OCPI indisponibles — grilles indicatives affichées »* + **Réessayer tarifs**, tout en conservant les bornes et grilles réseau utilisables.
+  - **Géocodage IGN (`geocoderApi.ts`, timeout `6 s`)** : message explicite sous le champ concerné en cas de panne/timeout.
+- **Tests ajoutés (`75/75`)** : `src/utils/fetchWithTimeout.test.ts` (3 tests) + tests d'échec/repli avec `fetch` simulé dans `routeApi.test.ts`, `availabilityApi.test.ts` et `irveApi.test.ts`.
+
+#### 3.3 Chantiers opportunistes & vérifications en production
+- **Code-splitting (`React.lazy` + `Suspense`)** : `SimulatorView` (`15,80 kB`) et `LogbookView` (`10,09 kB`) chargés à la demande ; le bundle principal passe de `506,77 kB` (avertissement Vite) à **`489,54 kB`** (`151,79 kB` gzip, zéro avertissement).
+- **Correction du libellé trajet** : cliquer sur **« Ma position »** en mode *Sur mon trajet* affiche désormais `Départ : Ma position (…)`, et non plus `Départ choisi : Ma position`.
+- **Hors périmètre respecté** : aucun découpage de `src/App.tsx`, aucune réécriture de `src/utils/textFormat.ts`, aucun backend ni nouveau fichier de gouvernance.
+- **Vérifié en production (mobile `412×915`)** :
+  - *IZIVIA Fast - McDonald's - Guer* : `Grille réseau vérifiée le 13/12/2026` et Happy Hours `9h–11h & 15h–17h` OK.
+  - *Carrefour Contact (Saint-Gilles)* : `Grille réseau vérifiée le 15/12/2026`.
+  - Réseaux locaux hors liste prioritaire (*R3 Ploërmel*, *Ouest Charge Rennes*, *Freshmile Cesson-Sévigné*) : `Grille indicative (non datée)` ; *Denis Matériaux Ploërmel* reste à `0,60 €/kWh` (`OCPI direct`).
+  - *Simulateur* & *Carnet* lazy chargés sans erreur (`Electra+ Smart · 4,99 €/mois`, `Mobilize Pass Intense · 5,99 €/mois`, `Fastned Gold · ~0,43 €/kWh (-30 %)`).
+  - Tracé `Pacé (GPS) → Nantes` (`114,3 km`) avec libellé `Départ : Ma position (Pacé)`, zéro erreur console.
+- **Reporté volontairement** : aucun découpage de `App.tsx` et aucune simulation forcée de panne réseau sur la prod déployée (les replis API sont vérifiés par tests unitaires avec `fetch` mocké).
