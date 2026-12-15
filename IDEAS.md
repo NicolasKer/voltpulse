@@ -352,3 +352,15 @@ Demandé :
 
 *(La section implémentation — commit sur `main`, ce qui est fait/reporté, valeurs tarifaires corrigées avec dates de vérification — sera complétée ici après réalisation.)*
 
+
+### Arbitrage du propriétaire (15/12/2026) : Option A retenue
+
+La contradiction signalée dans l'avis ci-dessus est reconnue : l'exigence initiale d'un `verifiedAt` daté sur toutes les règles (point 3.1, item 4) est **remplacée** par le dispositif suivant.
+
+1. **Réseaux prioritaires à revérifier réellement sur sources officielles et à dater** : IECharge, Lidl, IZIVIA Fast (déjà daté du 13/12/2026), Tesla (grille de repli uniquement, l'OCPI horaire restant la source principale), Carrefour Énergies, Electra, Powerdot, Driveco, E.Leclerc, Aldi, ENGIE Vianeo, TotalEnergies, IONITY, Fastned, Mobilize Fast Charge, Izivia, ainsi que les 6 abonnements (Electra+ Boost, Tesla Supercharging, IONITY Passport Power, ENGIE Vianeo Max, Mobilize Pass Intense, Fastned Gold).
+2. **Autres règles** (syndicats et réseaux locaux multi-tarifs ou non revérifiés : R3, Atlante, bp pulse, EVzen, Zunder, Allego, Freshmile, e-Totem, eborn, Révéo, Belib', Ouest Charge, Bump, Mobive, Metropolis, Qovoltis, Stations-e, Greenspot…) : `verifiedAt: null` explicite autorisé, aucune date fictive.
+3. **Affichage en fiche** : date de vérification quand `verifiedAt` est une date ; « Grille indicative (non datée) » quand il vaut `null`.
+4. **Test unitaire** : chaque règle réseau et chaque abonnement vérifient `verifiedAt === null || /^\d{4}-\d{2}-\d{2}$/` ; de plus, les réseaux prioritaires listés ci-dessus et les 6 abonnements doivent porter une date réelle (pas `null`).
+5. Le reste du point 3 est inchangé : repli propre en cas d'échec des API publiques, code-splitting et tests regex opportunistes, libellé « Départ : Ma position », et toujours aucun découpage général de `src/App.tsx`.
+
+Feu vert pour implémenter le point 3 sur `main` dans ce périmètre, puis compléter la section implémentation ci-dessus (commit, valeurs corrigées avec dates, ce qui est reporté et pourquoi).
