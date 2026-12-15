@@ -1,0 +1,43 @@
+name: Erreur de données
+description: Signaler un prix, une disponibilité ou une information de borne incorrecte
+title: "[Données] "
+labels: ["données"]
+body:
+  - type: input
+    id: station
+    attributes:
+      label: Nom exact de la station
+      placeholder: "Ex. IZIVIA Fast - McDonald's - Guer"
+    validations:
+      required: true
+  - type: input
+    id: ville
+    attributes:
+      label: Ville (et code postal si connu)
+      placeholder: "Ex. Guer (56380)"
+    validations:
+      required: true
+  - type: textarea
+    id: ecart
+    attributes:
+      label: Écart constaté
+      description: Valeur affichée dans VoltPulse, valeur constatée sur place, et date/heure du constat.
+      placeholder: |
+        Affiché : 0,35 €/kWh
+        Constaté : 0,30 €/kWh en Happy Hours
+        Date : 13/12/2026 vers 10h
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source de vérification
+      description: Borne elle-même, application de l'opérateur, ticket de recharge, autre site…
+      placeholder: "Ex. affichage sur la borne"
+  - type: checkboxes
+    id: verification
+    attributes:
+      label: Vérification
+      options:
+        - label: Je n'ai inclus aucune donnée personnelle ni position précise non nécessaire.
+          required: true

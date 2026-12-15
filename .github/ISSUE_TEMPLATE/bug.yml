@@ -1,0 +1,34 @@
+name: Bug
+description: Signaler un dysfonctionnement de l'application
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du problème
+      placeholder: Que se passe-t-il, et que devrait-il se passer ?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Rechercher « … »
+        2. Ouvrir la fiche « … »
+        3. Constater …
+    validations:
+      required: true
+  - type: input
+    id: environnement
+    attributes:
+      label: Appareil et navigateur
+      placeholder: "Ex. Pixel, Chrome Android / Windows, Firefox"
+  - type: checkboxes
+    id: verification
+    attributes:
+      label: Vérification
+      options:
+        - label: Je n'ai inclus aucune donnée personnelle ni capture contenant une position précise non nécessaire.
+          required: true
