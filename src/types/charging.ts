@@ -194,6 +194,7 @@ export interface FavoriteStation {
   connectors: ConnectorType[];
   lastKnownPricePerKwh: number | null;
   lastKnownSource?: PriceSource;
+  isFree?: boolean;
   savedAt: string;
 }
 

@@ -1,4 +1,4 @@
-import { VehicleProfile } from '../types/charging';
+import { OcpiTimeSlot, VehicleProfile } from '../types/charging';
 
 export interface NetworkTariffRule {
   id: string;
@@ -8,6 +8,8 @@ export interface NetworkTariffRule {
   acPerKwh?: number;
   dcFastPerKwh?: number;
   hpcPerKwh?: number;
+  dcTimeSlots?: OcpiTimeSlot[];
+  verifiedAt?: string;
   note: string;
 }
 
@@ -36,7 +38,15 @@ export const NETWORK_TARIFFS: NetworkTariffRule[] = [
     acPerKwh: 0.30,
     dcFastPerKwh: 0.35,
     hpcPerKwh: 0.35,
-    note: 'IZIVIA Fast (McDonald’s) · 0,35 €/kWh sans abo (0,30 € en Happy Hours 9h–11h30 & 15h–18h)',
+    dcTimeSlots: [
+      { startMin: 0, endMin: 540, startLabel: '00h', endLabel: '09h', pricePerKwh: 0.35 },
+      { startMin: 540, endMin: 660, startLabel: '09h', endLabel: '11h', pricePerKwh: 0.30 },
+      { startMin: 660, endMin: 900, startLabel: '11h', endLabel: '15h', pricePerKwh: 0.35 },
+      { startMin: 900, endMin: 1020, startLabel: '15h', endLabel: '17h', pricePerKwh: 0.30 },
+      { startMin: 1020, endMin: 1440, startLabel: '17h', endLabel: '00h', pricePerKwh: 0.35 },
+    ],
+    verifiedAt: '2026-12-13',
+    note: 'IZIVIA Fast (McDonald’s) · 0,35 €/kWh sans abo (0,30 € en Happy Hours 9h–11h & 15h–17h · vérifié le 13/12/2026)',
   },
   {
     id: 'tesla',

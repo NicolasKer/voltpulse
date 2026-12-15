@@ -314,7 +314,9 @@ export const StationMap: React.FC<StationMapProps> = ({
     for (const item of ordered) {
       if (item.type === 'cluster') {
         const minText =
-          item.minPrice !== null ? `dès ${formatPriceKwh(item.minPrice)}` : `${item.count} bornes`;
+          item.minPrice !== null
+            ? `dès ${formatPriceKwh(item.minPrice, false, Boolean(item.minPriceHasFree))}`
+            : `${item.count} bornes`;
         const html = `
           <div class="vp-cluster-pin tier-${item.minPriceTier}${
             item.isCheapest ? ' is-cheapest' : ''
@@ -345,7 +347,13 @@ export const StationMap: React.FC<StationMapProps> = ({
       }
 
       const { station } = item;
-      const price = station.resolvedPrice.pricePerKwh;
+      const isConfirmedFree =
+        station.isFree ||
+        station.resolvedPrice.tier === 'free' ||
+        station.resolvedPrice.source === 'user';
+      const rawPrice = station.resolvedPrice.pricePerKwh;
+      const price =
+        rawPrice !== null && (rawPrice > 0 || isConfirmedFree) ? rawPrice : null;
       const isCheapest =
         cheapestPrice !== null &&
         price !== null &&
@@ -354,7 +362,10 @@ export const StationMap: React.FC<StationMapProps> = ({
       const isUserVerified = station.resolvedPrice.source === 'user';
       const showCompact = zoom < 13 && !isSelected;
 
-      const priceText = formatPriceKwh(price);
+      const priceText =
+        price === null
+          ? 'Prix ?'
+          : formatPriceKwh(price, false, isConfirmedFree);
       const kwText =
         !showCompact && station.maxPowerKw > 0 ? `${Math.round(station.maxPowerKw)}kW` : '';
       const avail = station.availability;
@@ -371,8 +382,9 @@ export const StationMap: React.FC<StationMapProps> = ({
           ? 'État temps réel indisponible'
           : '';
 
+      const pinTier = price === null ? 'unknown' : station.resolvedPrice.tier;
       const html = `
-        <div class="vp-pin tier-${station.resolvedPrice.tier} avail-${availStatus}${
+        <div class="vp-pin tier-${pinTier} avail-${availStatus}${
           isCheapest ? ' is-cheapest' : ''
         }${isSelected ? ' is-selected' : ''}">
           ${availStatus !== 'unknown' ? '<span class="vp-pin-avail-dot" aria-hidden="true"></span>' : ''}
@@ -393,7 +405,7 @@ export const StationMap: React.FC<StationMapProps> = ({
       const marker = L.marker([station.lat, station.lon], {
         icon,
         zIndexOffset: isSelected ? 1000 : isCheapest ? 600 : 0,
-        title: `${station.name} — ${formatPriceKwh(price, true)}${
+        title: `${station.name} — ${formatPriceKwh(price, true, isConfirmedFree)}${
           availText ? ` (${availText})` : ''
         }`,
       });

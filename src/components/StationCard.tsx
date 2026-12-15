@@ -87,7 +87,7 @@ export const StationCard: React.FC<StationCardProps> = ({
     ? computeSubscriptionBreakeven(hintPlan, resolvedPrice.pricePerKwh, vehicle)
     : null;
   const hourlyInfo =
-    resolvedPrice.source === 'ocpi' &&
+    (resolvedPrice.source === 'ocpi' || resolvedPrice.source === 'network') &&
     resolvedPrice.timeSlots &&
     resolvedPrice.timeSlots.length > 1
       ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
@@ -95,7 +95,7 @@ export const StationCard: React.FC<StationCardProps> = ({
 
   let hourlyRange: { min: number; max: number } | null = null;
   if (
-    resolvedPrice.source === 'ocpi' &&
+    (resolvedPrice.source === 'ocpi' || resolvedPrice.source === 'network') &&
     resolvedPrice.timeSlots &&
     resolvedPrice.timeSlots.length > 1
   ) {
@@ -107,6 +107,16 @@ export const StationCard: React.FC<StationCardProps> = ({
     }
   }
 
+  const isConfirmedFree =
+    station.isFree ||
+    resolvedPrice.tier === 'free' ||
+    resolvedPrice.source === 'user';
+  const isUnknownPrice =
+    resolvedPrice.pricePerKwh === null ||
+    !Number.isFinite(resolvedPrice.pricePerKwh) ||
+    resolvedPrice.pricePerKwh < 0 ||
+    (resolvedPrice.pricePerKwh === 0 && !isConfirmedFree);
+  const heroTier = isUnknownPrice ? 'unknown' : resolvedPrice.tier;
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${station.lat},${station.lon}`;
   const isStaleAvailability = Boolean(
     availability && availability.knownCount === 0 && availability.staleCount > 0
@@ -122,7 +132,7 @@ export const StationCard: React.FC<StationCardProps> = ({
 
   return (
     <article
-      className={`station-card tier-${resolvedPrice.tier}${
+      className={`station-card tier-${heroTier}${
         isCheapest ? ' is-cheapest-card' : ''
       }${isStaleAvailability ? ' is-avail-stale' : ''}${
         isOutOfService ? ' is-avail-hs' : ''
@@ -130,7 +140,7 @@ export const StationCard: React.FC<StationCardProps> = ({
     >
       <div className="station-card-main" onClick={() => onSelect(station)}>
         <div
-          className={`price-hero-badge tier-${resolvedPrice.tier}${
+          className={`price-hero-badge tier-${heroTier}${
             isStaleAvailability ? ' is-avail-stale' : ''
           }${isOutOfService ? ' is-avail-hs' : ''}${
             isOccupiedFull ? ' is-avail-full' : ''
@@ -156,25 +166,27 @@ export const StationCard: React.FC<StationCardProps> = ({
             />
           ) : null}
           <div className="price-hero-val">
-            {resolvedPrice.pricePerKwh === null
-              ? 'Prix NC'
+            {isUnknownPrice
+              ? 'Prix inconnu'
               : resolvedPrice.pricePerKwh === 0
               ? '0,00\u00A0€'
-              : formatPriceKwh(resolvedPrice.pricePerKwh)}
+              : formatPriceKwh(resolvedPrice.pricePerKwh, false, isConfirmedFree)}
           </div>
           <div className="price-hero-unit">
-            {resolvedPrice.pricePerKwh === null
+            {isUnknownPrice
               ? 'non communiqué'
               : resolvedPrice.pricePerKwh === 0
               ? 'GRATUIT'
               : 'par kWh'}
           </div>
-          <div className={`price-source-tag src-${resolvedPrice.source}`}>
+          <div className={`price-source-tag src-${isUnknownPrice ? 'unknown' : resolvedPrice.source}`}>
             {resolvedPrice.source === 'user' && (
               <CheckCircle2 size={10} aria-hidden="true" />
             )}
             <span>
-              {resolvedPrice.source === 'user'
+              {isUnknownPrice
+                ? 'Inconnu'
+                : resolvedPrice.source === 'user'
                 ? 'Vérifié'
                 : resolvedPrice.source === 'subscription'
                 ? resolvedPrice.sourceLabel
@@ -314,7 +326,7 @@ export const StationCard: React.FC<StationCardProps> = ({
           className="station-sim-trigger"
           onClick={() => onSelect(station)}
         >
-          {detourEst.totalEffectiveEur !== null && detourEst.detourRoundTripKm > 0 ? (
+          {!isUnknownPrice && detourEst.totalEffectiveEur !== null && detourEst.detourRoundTripKm > 0 ? (
             <>
               <span className="sim-main-txt">
                 Détour {formatFrenchNumber(detourEst.detourRoundTripKm, 1, 1)}&nbsp;km A/R :{' '}
@@ -322,10 +334,10 @@ export const StationCard: React.FC<StationCardProps> = ({
               </span>
               <span className="sim-sub-txt">
                 +{formatDuration(detourEst.detourMinutes)} · soit{' '}
-                {formatPriceKwh(detourEst.effectivePricePerKwh, true)}
+                {formatPriceKwh(detourEst.effectivePricePerKwh, true, isConfirmedFree)}
               </span>
             </>
-          ) : sim.estimatedCostEur !== null ? (
+          ) : !isUnknownPrice && sim.estimatedCostEur !== null ? (
             <>
               <span className="sim-main-txt">
                 ⚡ {formatFrenchNumber(sim.energyKwh)}&nbsp;kWh :{' '}
@@ -335,7 +347,7 @@ export const StationCard: React.FC<StationCardProps> = ({
             </>
           ) : (
             <span className="sim-unknown-txt">
-              Prix non communiqué — appuyez pour noter le tarif vu sur place
+              Prix inconnu — appuyez pour noter le tarif vu sur place
             </span>
           )}
         </button>

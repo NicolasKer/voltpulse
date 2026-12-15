@@ -99,7 +99,12 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
     if (existingOverride) {
       setPriceInput(round2(existingOverride.pricePerKwh).toFixed(2));
       setNoteInput(existingOverride.note || '');
-    } else if (station.resolvedPrice.pricePerKwh !== null) {
+    } else if (
+      station.resolvedPrice.pricePerKwh !== null &&
+      (station.resolvedPrice.pricePerKwh > 0 ||
+        station.isFree ||
+        station.resolvedPrice.tier === 'free')
+    ) {
       setPriceInput(round2(station.resolvedPrice.pricePerKwh).toFixed(2));
       setNoteInput('');
     } else {
@@ -118,6 +123,16 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
   }
 
   const { resolvedPrice } = station;
+  const isConfirmedFree =
+    station.isFree ||
+    resolvedPrice.tier === 'free' ||
+    resolvedPrice.source === 'user';
+  const isUnknownPrice =
+    resolvedPrice.pricePerKwh === null ||
+    !Number.isFinite(resolvedPrice.pricePerKwh) ||
+    resolvedPrice.pricePerKwh < 0 ||
+    (resolvedPrice.pricePerKwh === 0 && !isConfirmedFree);
+  const heroTier = isUnknownPrice ? 'unknown' : resolvedPrice.tier;
   const hourlyInfo =
     resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1
       ? findActiveAndNextSlot(resolvedPrice.timeSlots, resolvedPrice.pricePerKwh)
@@ -176,20 +191,22 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
     >
       {/* Hero Price Box */}
       <div
-        className={`detail-price-hero tier-${resolvedPrice.tier}${
+        className={`detail-price-hero tier-${heroTier}${
           isStaleAvailability ? ' is-avail-stale' : ''
         }${isOutOfService ? ' is-avail-hs' : ''}${
           isOccupiedFull ? ' is-avail-full' : ''
         }`}
       >
         <div>
-          <span className="detail-price-eyebrow">{resolvedPrice.sourceLabel}</span>
+          <span className="detail-price-eyebrow">
+            {isUnknownPrice ? 'Prix inconnu' : resolvedPrice.sourceLabel}
+          </span>
           <div className="detail-price-big">
-            {resolvedPrice.pricePerKwh === null
-              ? 'Prix non communiqué'
+            {isUnknownPrice
+              ? 'Prix inconnu'
               : resolvedPrice.pricePerKwh === 0
               ? 'Gratuit (0,00\u00A0€/kWh)'
-              : formatPriceKwh(resolvedPrice.pricePerKwh, true)}
+              : formatPriceKwh(resolvedPrice.pricePerKwh, true, isConfirmedFree)}
           </div>
           {resolvedPrice.detailNote && (
             <p className="detail-price-note">{resolvedPrice.detailNote}</p>
@@ -206,14 +223,17 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
       {resolvedPrice.timeSlots && resolvedPrice.timeSlots.length > 1 && (
         <section className="detail-card-box hourly-schedule-card">
           <h2 className="detail-subhead">
-            <Clock size={15} aria-hidden="true" /> Tarifs horaires en direct (OCPI)
+            <Clock size={15} aria-hidden="true" />{' '}
+            {resolvedPrice.source === 'ocpi'
+              ? 'Tarifs horaires en direct (OCPI)'
+              : 'Tarifs horaires (réf. réseau)'}
           </h2>
           <div className="hourly-slots-list">
             {resolvedPrice.timeSlots.map((slot) => {
               const isNow =
                 hourlyInfo?.activeSlot?.startMin === slot.startMin &&
                 hourlyInfo?.activeSlot?.endMin === slot.endMin;
-              const slotTier = getPriceTier(slot.pricePerKwh, slot.pricePerKwh === 0);
+              const slotTier = getPriceTier(slot.pricePerKwh, false);
               return (
                 <div
                   key={`${slot.startMin}_${slot.endMin}`}
@@ -534,7 +554,11 @@ export const StationDetailModal: React.FC<StationDetailModalProps> = ({
                       </span>
                     </div>
                     <span className={`tier-price-pill tier-${tier.resolvedPrice.tier}`}>
-                      {formatPriceKwh(tier.resolvedPrice.pricePerKwh, true)}
+                      {formatPriceKwh(
+                        tier.resolvedPrice.pricePerKwh,
+                        true,
+                        tier.resolvedPrice.tier === 'free'
+                      )}
                     </span>
                   </li>
                 ))}

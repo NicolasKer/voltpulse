@@ -14,6 +14,7 @@ export interface ClusterGroupItem {
   count: number;
   stations: ChargingStation[];
   minPrice: number | null;
+  minPriceHasFree?: boolean;
   minPriceTier: PriceTier;
   hasAvailable: boolean;
   isCheapest: boolean;
@@ -75,9 +76,20 @@ export function clusterStationsByGrid(
     const latSum = group.reduce((s, st) => s + st.lat, 0);
     const lonSum = group.reduce((s, st) => s + st.lon, 0);
     const knownPrices = group
-      .map((st) => st.resolvedPrice.pricePerKwh)
-      .filter((p): p is number => p !== null);
+      .filter(
+        (st) =>
+          st.resolvedPrice.pricePerKwh !== null &&
+          (st.resolvedPrice.pricePerKwh > 0 || st.isFree || st.resolvedPrice.tier === 'free')
+      )
+      .map((st) => st.resolvedPrice.pricePerKwh as number);
     const minPrice = knownPrices.length > 0 ? Math.min(...knownPrices) : null;
+    const minPriceHasFree =
+      minPrice === 0 &&
+      group.some(
+        (st) =>
+          st.resolvedPrice.pricePerKwh === 0 &&
+          (st.isFree || st.resolvedPrice.tier === 'free')
+      );
     const hasAvailable = group.some((st) => st.availability?.status === 'available');
     const isCheapest =
       cheapestPrice !== null &&
@@ -92,7 +104,8 @@ export function clusterStationsByGrid(
       count: group.length,
       stations: group,
       minPrice,
-      minPriceTier: getPriceTier(minPrice, minPrice === 0),
+      minPriceHasFree,
+      minPriceTier: getPriceTier(minPrice, minPriceHasFree),
       hasAvailable,
       isCheapest,
     });

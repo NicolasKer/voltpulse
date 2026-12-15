@@ -1184,6 +1184,12 @@ a:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.price-hero-badge.tier-unknown .price-hero-val {
+  font-size: 0.84rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
 .price-hero-unit {
   font-size: 0.66rem;
   font-weight: 700;
@@ -2727,16 +2733,35 @@ dialog::backdrop {
 
 .route-origin-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.4rem 0.5rem;
   font-size: 0.78rem;
   color: var(--text-secondary);
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.5rem;
 }
 
 .route-origin-row strong {
   color: var(--text-primary);
+}
+
+.route-origin-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.route-inputs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.route-origin-input-row {
+  display: flex;
+  align-items: center;
 }
 
 .route-dest-row {

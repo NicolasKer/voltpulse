@@ -3,8 +3,10 @@ import {
   computeSubscriptionBreakeven,
   estimateChargeSession,
   estimateTotalCostWithDetour,
+  formatPriceKwh,
   getPriceTier,
   isTruthyIrve,
+  lookupNetworkTariff,
   normalizePowerKw,
   parseIrveTariff,
 } from './tariffParser';
@@ -118,6 +120,36 @@ describe('parseIrveTariff', () => {
     expect(res.pricePerKwh).toBeNull();
     expect(res.tariffUrl).toBe('https://exemple-local.fr/tarifs');
     expect(getPriceTier(res.pricePerKwh)).toBe('unknown');
+  });
+
+  it('never treats zero, negative, or "non gratuit" tariffs as free without explicit gratuit flag', () => {
+    expect(parseIrveTariff('0 €/kWh', 'false', 150, 'GEEVE', 'Denis Matériaux').tier).toBe('unknown');
+    expect(parseIrveTariff('0 €/kWh', 'false', 150, 'GEEVE', 'Denis Matériaux').pricePerKwh).toBeNull();
+    expect(parseIrveTariff('0 cts/kWh', 'false', 150, 'Autre', 'Autre').pricePerKwh).toBeNull();
+    expect(parseIrveTariff('{"energyPrice":0}', 'false', 150, 'Autre', 'Autre').pricePerKwh).toBeNull();
+    expect(parseIrveTariff('Service non gratuit', 'false', 150, 'Autre', 'Autre').tier).toBe('unknown');
+
+    expect(getPriceTier(0, false)).toBe('unknown');
+    expect(getPriceTier(0, true)).toBe('free');
+    expect(formatPriceKwh(0, true, false)).toBe('Prix inconnu');
+    expect(formatPriceKwh(null, true, false)).toBe('Prix inconnu');
+    expect(formatPriceKwh(0, true, true)).toBe('Gratuit');
+  });
+
+  it('applies updated IZIVIA Fast Happy Hours (9h-11h & 15h-17h) dynamically without 11h30/18h', () => {
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 8, 59))?.pricePerKwh).toBe(0.35);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 9, 0))?.pricePerKwh).toBe(0.3);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 10, 59))?.pricePerKwh).toBe(0.3);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 11, 0))?.pricePerKwh).toBe(0.35);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 11, 15))?.pricePerKwh).toBe(0.35);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 15, 0))?.pricePerKwh).toBe(0.3);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 16, 59))?.pricePerKwh).toBe(0.3);
+    expect(lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 17, 0))?.pricePerKwh).toBe(0.35);
+    const res = lookupNetworkTariff('IZIVIA Fast', 'IZIVIA', 150, new Date(2026, 11, 13, 17, 30))!;
+    expect(res.pricePerKwh).toBe(0.35);
+    expect(res.detailNote).toContain('9h–11h & 15h–17h');
+    expect(res.detailNote).not.toContain('11h30');
+    expect(res.detailNote).not.toContain('18h');
   });
 });
 

@@ -160,4 +160,23 @@ describe('evaluateOcpiRawTariff', () => {
     expect(beforeNine.pricePerKwh).toBe(0.23);
     expect(atNine.pricePerKwh).toBe(0.61);
   });
+
+  it('rejects zero or negative OCPI ENERGY prices so unknown tariffs are never treated as free', () => {
+    const zeroOcpi: OcpiRawTariff = {
+      id: 'geeve-zero',
+      party_id: 'GEE',
+      currency: 'EUR',
+      tax_included: 'YES',
+      elements: [{ price_components: [{ type: 'ENERGY', price: 0 }] }],
+    };
+    expect(evaluateOcpiRawTariff(zeroOcpi, new Date(2026, 11, 13, 12, 0))).toBeNull();
+
+    const negOcpi: OcpiRawTariff = {
+      id: 'neg-1',
+      party_id: 'NEG',
+      currency: 'EUR',
+      elements: [{ price_components: [{ type: 'ENERGY', price: -0.1 }] }],
+    };
+    expect(evaluateOcpiRawTariff(negOcpi, new Date(2026, 11, 13, 12, 0))).toBeNull();
+  });
 });

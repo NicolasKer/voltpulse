@@ -21,7 +21,7 @@ import {
   parseIrveTariff,
 } from '../utils/tariffParser';
 import { projectStationOntoRoute, sampleRouteQueryCenters } from './routeApi';
-import { resolveActiveOcpiPrice } from './ocpiTariffApi';
+import { findActiveAndNextSlot, resolveActiveOcpiPrice } from './ocpiTariffApi';
 import {
   cleanStationAddress,
   extractStreetKey,
@@ -71,7 +71,7 @@ const SELECT_FIELDS = [
 ].join(',');
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v10_';
+const SESSION_CACHE_PREFIX = 'voltpulse_irve_cache_v11_';
 
 interface CacheEntry {
   timestamp: number;
@@ -654,6 +654,7 @@ export function applyPricingLayers(
         const candUpdatedMs = cand.updatedAt ? Date.parse(cand.updatedAt) : 0;
         const validUpdatedMs = Number.isFinite(candUpdatedMs) ? candUpdatedMs : 0;
         const candPrice = resolveActiveOcpiPrice(cand, nowDate).pricePerKwh;
+        if (!Number.isFinite(candPrice) || candPrice <= 0) continue;
         if (
           !best ||
           validUpdatedMs > bestUpdatedMs ||
@@ -681,40 +682,78 @@ export function applyPricingLayers(
     }
 
     let basePrice = st.resolvedPrice;
+    let updatedByTimeRule = false;
     if (bestOcpi) {
       const live = resolveActiveOcpiPrice(bestOcpi, nowDate);
-      const slotPrefix = live.activeSlot
-        ? `Tarif horaire OCPI (${live.activeSlot.startLabel}–${live.activeSlot.endLabel})`
-        : bestOcpi.hasTimeOfDay
-        ? 'Tarif horaire OCPI en direct'
-        : 'Tarif OCPI QualiCharge en direct';
-      const rangePart =
-        bestOcpi.hasTimeOfDay &&
-        bestOcpi.minPricePerKwh !== null &&
-        bestOcpi.maxPricePerKwh !== null &&
-        bestOcpi.minPricePerKwh !== bestOcpi.maxPricePerKwh
-          ? ` · plage ${formatPriceKwh(bestOcpi.minPricePerKwh)}–${formatPriceKwh(
-              bestOcpi.maxPricePerKwh
-            )}/kWh`
+      if (Number.isFinite(live.pricePerKwh) && live.pricePerKwh > 0) {
+        const slotPrefix = live.activeSlot
+          ? `Tarif horaire OCPI (${live.activeSlot.startLabel}–${live.activeSlot.endLabel})`
+          : bestOcpi.hasTimeOfDay
+          ? 'Tarif horaire OCPI en direct'
+          : 'Tarif OCPI QualiCharge en direct';
+        const rangePart =
+          bestOcpi.hasTimeOfDay &&
+          bestOcpi.minPricePerKwh !== null &&
+          bestOcpi.maxPricePerKwh !== null &&
+          bestOcpi.minPricePerKwh !== bestOcpi.maxPricePerKwh
+            ? ` · plage ${formatPriceKwh(bestOcpi.minPricePerKwh)}–${formatPriceKwh(
+                bestOcpi.maxPricePerKwh
+              )}/kWh`
+            : '';
+        const nextPart = live.nextCheaperSlot
+          ? ` · ${formatPriceKwh(live.nextCheaperSlot.pricePerKwh)} dès ${live.nextCheaperSlot.startLabel}`
           : '';
-      const nextPart = live.nextCheaperSlot
-        ? ` · ${formatPriceKwh(live.nextCheaperSlot.pricePerKwh)} dès ${live.nextCheaperSlot.startLabel}`
-        : '';
-      const flatNote = bestOcpi.flatFeeEur
-        ? ` · + ${formatPriceKwh(bestOcpi.flatFeeEur)} frais session`
-        : '';
+        const flatNote = bestOcpi.flatFeeEur
+          ? ` · + ${formatPriceKwh(bestOcpi.flatFeeEur)} frais session`
+          : '';
 
+        basePrice = {
+          ...basePrice,
+          pricePerKwh: live.pricePerKwh,
+          fixedFeeEur: bestOcpi.flatFeeEur,
+          source: 'ocpi',
+          sourceLabel: bestOcpi.hasTimeOfDay ? 'OCPI horaire' : 'OCPI direct',
+          tier: getPriceTier(live.pricePerKwh, false),
+          detailNote: slotPrefix + rangePart + nextPart + flatNote,
+          tariffUrl: bestOcpi.tariffUrl || basePrice.tariffUrl,
+          ...(bestOcpi.timeSlots ? { timeSlots: bestOcpi.timeSlots } : {}),
+        };
+      }
+    } else if (
+      basePrice.source === 'network' &&
+      basePrice.timeSlots &&
+      basePrice.timeSlots.length > 1
+    ) {
+      const slotRes = findActiveAndNextSlot(
+        basePrice.timeSlots,
+        basePrice.pricePerKwh,
+        nowDate
+      );
+      if (slotRes.pricePerKwh !== null && slotRes.pricePerKwh > 0) {
+        basePrice = {
+          ...basePrice,
+          pricePerKwh: slotRes.pricePerKwh,
+          tier: getPriceTier(slotRes.pricePerKwh, false),
+        };
+        updatedByTimeRule = true;
+      }
+    }
+
+    // Defensive guard: never treat an unconfirmed <= 0 price as free
+    if (
+      !st.isFree &&
+      basePrice.tier !== 'free' &&
+      basePrice.pricePerKwh !== null &&
+      (!Number.isFinite(basePrice.pricePerKwh) || basePrice.pricePerKwh <= 0)
+    ) {
       basePrice = {
         ...basePrice,
-        pricePerKwh: live.pricePerKwh,
-        fixedFeeEur: bestOcpi.flatFeeEur,
-        source: 'ocpi',
-        sourceLabel: bestOcpi.hasTimeOfDay ? 'OCPI horaire' : 'OCPI direct',
-        tier: getPriceTier(live.pricePerKwh, live.pricePerKwh === 0),
-        detailNote: slotPrefix + rangePart + nextPart + flatNote,
-        tariffUrl: bestOcpi.tariffUrl || basePrice.tariffUrl,
-        ...(bestOcpi.timeSlots ? { timeSlots: bestOcpi.timeSlots } : {}),
+        pricePerKwh: null,
+        source: 'unknown',
+        sourceLabel: 'Prix inconnu',
+        tier: 'unknown',
       };
+      updatedByTimeRule = true;
     }
 
     // 2. Active subscription beats OCPI / IRVE / network when cheaper (or when price unknown)
@@ -746,7 +785,7 @@ export function applyPricingLayers(
       };
     }
 
-    if (bestOcpi) {
+    if (bestOcpi || updatedByTimeRule) {
       return {
         ...st,
         resolvedPrice: basePrice,

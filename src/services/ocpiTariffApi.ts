@@ -189,7 +189,8 @@ export function evaluateOcpiRawTariff(
     );
     if (energyComp && typeof energyComp.price === 'number') {
       const ttc = toTtcPrice(energyComp.price, energyComp.vat, raw.tax_included);
-      if (ttc >= 0 && ttc <= 3) {
+      // Treat 0 or negative OCPI ENERGY prices as absent/unknown (never free)
+      if (ttc > 0 && ttc <= 3) {
         allEnergyPrices.push(ttc);
 
         if (hasWindow && el.restrictions?.start_time && el.restrictions?.end_time) {
@@ -249,7 +250,7 @@ export function evaluateOcpiRawTariff(
   );
   const chosen =
     slotResolution.pricePerKwh ?? fallbackPricePerKwh ?? allEnergyPrices[0] ?? null;
-  if (chosen === null) return null;
+  if (chosen === null || chosen <= 0) return null;
 
   const rangeSource =
     mergedSlots.length > 0

@@ -4,6 +4,7 @@ import {
   NetworkTariffRule,
   SubscriptionPlan,
 } from '../data/networkTariffs';
+import { findActiveAndNextSlot } from '../services/ocpiTariffApi';
 import { ChargingStation, PriceTier, ResolvedPrice, VehicleProfile } from '../types/charging';
 
 export function isTruthyIrve(val: string | boolean | number | null | undefined): boolean {
@@ -46,19 +47,23 @@ export function extractUrl(text: string | null | undefined): string | null {
 }
 
 export function getPriceTier(pricePerKwh: number | null, isFree = false): PriceTier {
-  if (isFree || pricePerKwh === 0) return 'free';
-  if (pricePerKwh === null || !Number.isFinite(pricePerKwh)) return 'unknown';
+  if (isFree) return 'free';
+  if (pricePerKwh === null || !Number.isFinite(pricePerKwh) || pricePerKwh <= 0) return 'unknown';
   if (pricePerKwh <= 0.35) return 'cheap';
   if (pricePerKwh <= 0.48) return 'good';
   if (pricePerKwh <= 0.58) return 'medium';
   return 'expensive';
 }
 
-export function formatPriceKwh(price: number | null, includeUnit = false): string {
-  if (price === null || !Number.isFinite(price)) {
-    return includeUnit ? 'Prix non communiqué' : 'Prix NC';
+export function formatPriceKwh(
+  price: number | null,
+  includeUnit = false,
+  isConfirmedFree = false
+): string {
+  if (isConfirmedFree && price === 0) return 'Gratuit';
+  if (price === null || !Number.isFinite(price) || price <= 0) {
+    return 'Prix inconnu';
   }
-  if (price === 0) return 'Gratuit';
   const formatted = price.toLocaleString('fr-FR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -103,7 +108,8 @@ function matchNetworkRule(target: string): NetworkTariffRule | null {
 export function lookupNetworkTariff(
   brand: string | null | undefined,
   operator: string | null | undefined,
-  powerKw: number
+  powerKw: number,
+  nowDate = new Date()
 ): ResolvedPrice | null {
   const normBrand = normalizeLabel(brand);
   const normOp = normalizeLabel(operator);
@@ -121,7 +127,23 @@ export function lookupNetworkTariff(
     price = rule.acPerKwh ?? rule.dcFastPerKwh ?? rule.hpcPerKwh;
   }
 
-  if (typeof price !== 'number') return null;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return null;
+
+  if (powerKw >= 23 && rule.dcTimeSlots && rule.dcTimeSlots.length > 1) {
+    const slotRes = findActiveAndNextSlot(rule.dcTimeSlots, price, nowDate);
+    const activePrice =
+      slotRes.pricePerKwh !== null && slotRes.pricePerKwh > 0 ? slotRes.pricePerKwh : price;
+    return {
+      pricePerKwh: activePrice,
+      pricePerMin: null,
+      fixedFeeEur: null,
+      source: 'network',
+      sourceLabel: `Réf. ${rule.displayName}`,
+      tier: getPriceTier(activePrice),
+      detailNote: rule.note,
+      timeSlots: rule.dcTimeSlots,
+    };
+  }
 
   return {
     pricePerKwh: price,
@@ -201,7 +223,7 @@ export function parseIrveTariff(
         if (
           typeof parsed.energyPrice === 'number' &&
           Number.isFinite(parsed.energyPrice) &&
-          parsed.energyPrice >= 0 &&
+          parsed.energyPrice > 0 &&
           parsed.energyPrice <= 3
         ) {
           const price = roundPrice(parsed.energyPrice);
@@ -240,7 +262,7 @@ export function parseIrveTariff(
     let m: RegExpExecArray | null;
     while ((m = eurKwhRe.exec(cleanedRaw)) !== null) {
       const val = parseFrenchNumber(m[2]);
-      if (Number.isFinite(val) && val >= 0 && val <= 3) {
+      if (Number.isFinite(val) && val > 0 && val <= 3) {
         eurMatches.push({ labelContext: m[1] || '', val: roundPrice(val) });
       }
     }
@@ -266,7 +288,7 @@ export function parseIrveTariff(
     while ((m = ctsKwhRe.exec(cleanedRaw)) !== null) {
       const cents = parseFrenchNumber(m[2]);
       const val = cents / 100;
-      if (Number.isFinite(val) && val >= 0 && val <= 3) {
+      if (Number.isFinite(val) && val > 0 && val <= 3) {
         ctsMatches.push({ labelContext: m[1] || '', val: roundPrice(val) });
       }
     }
@@ -319,8 +341,8 @@ export function parseIrveTariff(
       };
     }
 
-    // Check explicit "gratuit" word inside tarification text
-    if (/\bgratuit(e)?\b/i.test(cleanedRaw)) {
+    // Check explicit "gratuit" word inside tarification text (never negated e.g. "non gratuit")
+    if (/\bgratuit(e)?\b/i.test(cleanedRaw) && !/\b(?:non|pas|ne\s+pas)\s+gratuit/i.test(cleanedRaw)) {
       return {
         pricePerKwh: 0,
         pricePerMin: null,
@@ -390,7 +412,9 @@ export function estimateChargeSession(
       : 0;
 
   const roundedHome = Math.round(vehicle.homeTariffPerKwh * 100) / 100;
-  const roundedUnit = pricePerKwh !== null ? Math.round(pricePerKwh * 100) / 100 : null;
+  const isValidUnit =
+    pricePerKwh !== null && Number.isFinite(pricePerKwh) && pricePerKwh >= 0;
+  const roundedUnit = isValidUnit ? Math.round(pricePerKwh * 100) / 100 : null;
   const homeCostEur = Math.round(energyKwh * roundedHome * 100) / 100;
   const estimatedCostEur =
     roundedUnit !== null ? Math.round(energyKwh * roundedUnit * 100) / 100 : null;

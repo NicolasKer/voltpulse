@@ -43,9 +43,18 @@ describe('normalizeStationBrand & IZIVIA Fast aggregation', () => {
     const st = stations[0];
     expect(st.brand).toBe('IZIVIA Fast');
     expect(st.city).toBe('Cesson-Sévigné');
-    expect(st.resolvedPrice.pricePerKwh).toBe(0.35);
+    expect([0.3, 0.35]).toContain(st.resolvedPrice.pricePerKwh);
     expect(st.resolvedPrice.tier).toBe('cheap');
     expect(st.resolvedPrice.source).toBe('network');
+
+    const hhMorning = applyPricingLayers([st], {}, [], {}, new Date(2026, 11, 13, 10, 30))[0];
+    const afterMorning = applyPricingLayers([st], {}, [], {}, new Date(2026, 11, 13, 11, 15))[0];
+    const hhAfternoon = applyPricingLayers([st], {}, [], {}, new Date(2026, 11, 13, 16, 30))[0];
+    const evening = applyPricingLayers([st], {}, [], {}, new Date(2026, 11, 13, 17, 30))[0];
+    expect(hhMorning.resolvedPrice.pricePerKwh).toBe(0.3);
+    expect(afterMorning.resolvedPrice.pricePerKwh).toBe(0.35);
+    expect(hhAfternoon.resolvedPrice.pricePerKwh).toBe(0.3);
+    expect(evening.resolvedPrice.pricePerKwh).toBe(0.35);
   });
 
   it('falls back to operator when nom_enseigne is purely numeric on non-IZIVIA records', () => {
@@ -434,5 +443,41 @@ describe('deduplication, test filtering, and strict radius', () => {
     expect(rennesMerged).toHaveLength(3);
     expect(rennesMerged.some((s) => s.brand === 'Tesla')).toBe(true);
     expect(rennesMerged.some((s) => s.brand === 'Carrefour Énergies')).toBe(true);
+  });
+
+  it('treats Denis Matériaux Ploërmel (Geeve) with zero/empty tariff and gratuit=false as Prix inconnu, never Gratuit', () => {
+    const records: RawIrveRecord[] = [
+      {
+        id_station_itinerance: 'FRGEEPLO01',
+        id_pdc_itinerance: 'FRGEEPLO011',
+        nom_station: 'Denis Matériaux Ploërmel',
+        nom_enseigne: 'GEEVE',
+        nom_operateur: 'GreenYellow',
+        adresse_station: 'Rue Fernand Forest, 56800 Ploërmel',
+        consolidated_latitude: 47.9318,
+        consolidated_longitude: -2.3975,
+        puissance_nominale: 150,
+        gratuit: false,
+        tarification: '0 €/kWh',
+      },
+    ];
+    const stations = aggregateIrveRecords(records, 47.93, -2.4, 5);
+    expect(stations).toHaveLength(1);
+    expect(stations[0].resolvedPrice.pricePerKwh).toBeNull();
+    expect(stations[0].resolvedPrice.tier).toBe('unknown');
+
+    // Simulate broken OCPI entry returning 0 EUR/kWh at runtime
+    const enriched = applyPricingLayers(stations, {}, [], {
+      FRGEEPLO011: {
+        currentPricePerKwh: 0,
+        minPricePerKwh: 0,
+        maxPricePerKwh: 0,
+        flatFeeEur: null,
+        hasTimeOfDay: false,
+        partyId: 'GEE',
+      },
+    });
+    expect(enriched[0].resolvedPrice.pricePerKwh).toBeNull();
+    expect(enriched[0].resolvedPrice.tier).toBe('unknown');
   });
 });

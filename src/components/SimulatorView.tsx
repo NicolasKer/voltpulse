@@ -57,15 +57,25 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   const startProgress = `${vehicle.startSoc}%`;
   const targetProgress = `${vehicle.targetSoc}%`;
 
+  const parsedCustom = Number.parseFloat(customTariff.replace(',', '.'));
+  const hasValidCustomTariff =
+    customTariff.trim().length > 0 && Number.isFinite(parsedCustom) && parsedCustom >= 0;
   const baseEst = estimateChargeSession(
-    Number.parseFloat(customTariff.replace(',', '.')) || 0,
+    hasValidCustomTariff ? parsedCustom : null,
     vehicle.maxDcKw,
     vehicle
   );
 
   const sectorLadder = useMemo(() => {
     const priced = stations
-      .filter((s) => s.resolvedPrice.pricePerKwh !== null)
+      .filter((s) => {
+        const p = s.resolvedPrice.pricePerKwh;
+        if (p === null || !Number.isFinite(p) || p < 0) return false;
+        if (p === 0) {
+          return s.isFree || s.resolvedPrice.tier === 'free' || s.resolvedPrice.source === 'user';
+        }
+        return true;
+      })
       .sort(
         (a, b) =>
           (a.resolvedPrice.pricePerKwh ?? 999) - (b.resolvedPrice.pricePerKwh ?? 999)
@@ -246,7 +256,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             <strong className="accent-emerald-txt">
               {baseEst.estimatedCostEur !== null
                 ? formatEur(baseEst.estimatedCostEur)
-                : '—'}
+                : 'Coût non calculable'}
             </strong>
             <small>
               Domicile ({formatPriceKwh(round2(vehicle.homeTariffPerKwh), true)}) :{' '}

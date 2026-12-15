@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
   BookOpen,
   Calculator,
   Crosshair,
@@ -133,7 +134,16 @@ export const App: React.FC = () => {
 
   // Search mode: around location vs along route
   const [searchMode, setSearchMode] = useState<'around' | 'route'>('around');
+  const [routeOrigin, setRouteOrigin] = useState<GeoLocation | null>(null);
+  const [originQuery, setOriginQuery] = useState<string>('');
+  const originSelectedQueryRef = useRef<string>('');
+  const originSeqRef = useRef<number>(0);
+  const [originSuggestions, setOriginSuggestions] = useState<GeocodedPlace[]>([]);
+  const [isSearchingOrigin, setIsSearchingOrigin] = useState<boolean>(false);
+  const [routeDest, setRouteDest] = useState<GeoLocation | null>(null);
   const [destQuery, setDestQuery] = useState<string>('');
+  const destSelectedQueryRef = useRef<string>('');
+  const destSeqRef = useRef<number>(0);
   const [destSuggestions, setDestSuggestions] = useState<GeocodedPlace[]>([]);
   const [isSearchingDest, setIsSearchingDest] = useState<boolean>(false);
   const [corridorKm, setCorridorKm] = useState<number>(5);
@@ -382,24 +392,64 @@ export const App: React.FC = () => {
     filters.powerMode,
   ]);
 
+  // Debounced IGN origin autocomplete (for free departure in "Sur mon trajet" mode)
+  useEffect(() => {
+    const q = originQuery.trim();
+    if (q.length < 2 || q === originSelectedQueryRef.current) {
+      setOriginSuggestions([]);
+      setIsSearchingOrigin(false);
+      return;
+    }
+    const controller = new AbortController();
+    const mySeq = originSeqRef.current;
+    setIsSearchingOrigin(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const places = await searchFrenchPlaces(q, controller.signal);
+        if (originSeqRef.current === mySeq) {
+          setOriginSuggestions(places);
+        }
+      } catch {
+        if (originSeqRef.current === mySeq) {
+          setOriginSuggestions([]);
+        }
+      } finally {
+        if (originSeqRef.current === mySeq) {
+          setIsSearchingOrigin(false);
+        }
+      }
+    }, 260);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [originQuery]);
+
   // Debounced IGN destination autocomplete (for "Sur mon trajet" mode)
   useEffect(() => {
     const q = destQuery.trim();
-    if (q.length < 2) {
+    if (q.length < 2 || q === destSelectedQueryRef.current) {
       setDestSuggestions([]);
       setIsSearchingDest(false);
       return;
     }
     const controller = new AbortController();
+    const mySeq = destSeqRef.current;
     setIsSearchingDest(true);
     const timer = window.setTimeout(async () => {
       try {
         const places = await searchFrenchPlaces(q, controller.signal);
-        setDestSuggestions(places);
+        if (destSeqRef.current === mySeq) {
+          setDestSuggestions(places);
+        }
       } catch {
-        setDestSuggestions([]);
+        if (destSeqRef.current === mySeq) {
+          setDestSuggestions([]);
+        }
       } finally {
-        setIsSearchingDest(false);
+        if (destSeqRef.current === mySeq) {
+          setIsSearchingDest(false);
+        }
       }
     }, 260);
     return () => {
@@ -514,9 +564,50 @@ export const App: React.FC = () => {
     });
   };
 
-  const handleComputeRoute = async (explicitDest?: GeoLocation) => {
+  const handleComputeRoute = async (
+    explicitDest?: GeoLocation,
+    explicitOrigin?: GeoLocation
+  ) => {
     setRouteError(null);
-    let dest = explicitDest || null;
+    let start: GeoLocation | null = explicitOrigin || routeOrigin || null;
+    if (!start) {
+      const originTrimmed = originQuery.trim();
+      if (originTrimmed.length >= 2) {
+        if (originSuggestions.length > 0) {
+          const top = originSuggestions[0];
+          start = {
+            lat: top.lat,
+            lon: top.lon,
+            label: top.city || top.label,
+            source: 'search',
+          };
+        } else {
+          setIsLoadingRoute(true);
+          try {
+            const found = await searchFrenchPlaces(originTrimmed);
+            if (found.length === 0) {
+              setIsLoadingRoute(false);
+              setRouteError('Lieu de départ introuvable en France.');
+              return;
+            }
+            start = {
+              lat: found[0].lat,
+              lon: found[0].lon,
+              label: found[0].city || found[0].label,
+              source: 'search',
+            };
+          } catch {
+            setIsLoadingRoute(false);
+            setRouteError('Erreur lors de la recherche du lieu de départ.');
+            return;
+          }
+        }
+      } else {
+        start = location;
+      }
+    }
+
+    let dest = explicitDest || routeDest || null;
     if (!dest) {
       const trimmed = destQuery.trim();
       if (trimmed.length < 2) {
@@ -554,11 +645,21 @@ export const App: React.FC = () => {
       }
     }
 
+    originSeqRef.current += 1;
+    destSeqRef.current += 1;
+    setOriginSuggestions([]);
     setDestSuggestions([]);
+    if (explicitOrigin || routeOrigin || originQuery.trim().length >= 2) {
+      setRouteOrigin(start);
+      originSelectedQueryRef.current = start.label;
+      setOriginQuery(start.label);
+    }
+    setRouteDest(dest);
+    destSelectedQueryRef.current = dest.label;
     setDestQuery(dest.label);
     setIsLoadingRoute(true);
     try {
-      const route = await fetchDrivingRoute(location, dest);
+      const route = await fetchDrivingRoute(start, dest);
       setActiveRoute(route);
       setSearchMode('route');
       updateFilters((prev) =>
@@ -574,8 +675,45 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSwapRouteEndpoints = () => {
+    const currentStart = routeOrigin ?? activeRoute?.start ?? location;
+    const currentEnd = routeDest ?? activeRoute?.end ?? null;
+    if (!currentEnd && destQuery.trim().length < 2) {
+      showToast('Indiquez d’abord une destination pour inverser le trajet.');
+      return;
+    }
+
+    originSeqRef.current += 1;
+    destSeqRef.current += 1;
+    setOriginSuggestions([]);
+    setDestSuggestions([]);
+
+    if (currentEnd) {
+      setRouteOrigin(currentEnd);
+      originSelectedQueryRef.current = currentEnd.label;
+      setOriginQuery(currentEnd.label);
+      setRouteDest(currentStart);
+      destSelectedQueryRef.current = currentStart.label;
+      setDestQuery(currentStart.label);
+      void handleComputeRoute(currentStart, currentEnd);
+      return;
+    }
+
+    const nextOriginText = destQuery.trim();
+    const nextDestText = originQuery.trim() || currentStart.label;
+    setRouteOrigin(null);
+    originSelectedQueryRef.current = nextOriginText;
+    setOriginQuery(nextOriginText);
+    setRouteDest(currentStart);
+    destSelectedQueryRef.current = nextDestText;
+    setDestQuery(nextDestText);
+  };
+
   const handleClearRoute = () => {
     setActiveRoute(null);
+    destSeqRef.current += 1;
+    destSelectedQueryRef.current = '';
+    setRouteDest(null);
     setDestQuery('');
     setDestSuggestions([]);
     setRouteError(null);
@@ -1136,8 +1274,12 @@ export const App: React.FC = () => {
 
   const sectorStats = useMemo(() => {
     const prices = visibleStations
-      .map((s) => s.resolvedPrice.pricePerKwh)
-      .filter((p): p is number => p !== null);
+      .filter(
+        (s) =>
+          s.resolvedPrice.pricePerKwh !== null &&
+          (s.resolvedPrice.pricePerKwh > 0 || s.isFree || s.resolvedPrice.tier === 'free')
+      )
+      .map((s) => s.resolvedPrice.pricePerKwh as number);
     const totalPoints = visibleStations.reduce((sum, s) => sum + s.pointCount, 0);
     const availableStationsCount = visibleStations.filter(
       (s) => s.availability?.status === 'available'
@@ -1198,6 +1340,7 @@ export const App: React.FC = () => {
               connectors: station.connectors,
               lastKnownPricePerKwh: station.resolvedPrice.pricePerKwh,
               lastKnownSource: station.resolvedPrice.source,
+              isFree: station.isFree || station.resolvedPrice.tier === 'free',
               savedAt: new Date().toISOString(),
             },
             ...prev,
@@ -1491,53 +1634,189 @@ export const App: React.FC = () => {
                 <div className="route-form-card">
                   <div className="route-origin-row">
                     <span>
-                      Départ : <strong>{location.label}</strong>
+                      {routeOrigin ? (
+                        <>
+                          Départ choisi : <strong>{routeOrigin.label}</strong>
+                        </>
+                      ) : location.source === 'gps' ? (
+                        <>
+                          Départ : <strong>Ma position ({location.label.replace(' (GPS)', '')})</strong>
+                        </>
+                      ) : (
+                        <>
+                          Départ : <strong>{location.label}</strong>
+                        </>
+                      )}
                     </span>
-                    <button
-                      type="button"
-                      className="discard-draft-btn"
-                      onClick={() => requestGps(false)}
-                    >
-                      <Crosshair size={12} aria-hidden="true" /> Ma position
-                    </button>
+                    <div className="route-origin-actions">
+                      <button
+                        type="button"
+                        className="discard-draft-btn"
+                        onClick={() => {
+                          originSeqRef.current += 1;
+                          originSelectedQueryRef.current = '';
+                          setRouteOrigin(null);
+                          setOriginQuery('');
+                          setOriginSuggestions([]);
+                          const cached = userGpsPosRef.current;
+                          requestGps(false);
+                          const destTarget = routeDest ?? activeRoute?.end;
+                          if (destTarget && cached) {
+                            void handleComputeRoute(destTarget, {
+                              lat: cached.lat,
+                              lon: cached.lon,
+                              label:
+                                locationRef.current.source === 'gps'
+                                  ? locationRef.current.label
+                                  : 'Ma position',
+                              source: 'gps',
+                            });
+                          }
+                        }}
+                      >
+                        <Crosshair size={12} aria-hidden="true" /> Ma position
+                      </button>
+                      <button
+                        type="button"
+                        className="discard-draft-btn"
+                        onClick={handleSwapRouteEndpoints}
+                        aria-label="Inverser départ et arrivée"
+                        title="Inverser départ et arrivée"
+                      >
+                        <ArrowUpDown size={12} aria-hidden="true" /> Inverser
+                      </button>
+                    </div>
                   </div>
 
                   <form
-                    className="route-dest-row"
+                    className="route-inputs-stack"
                     onSubmit={(e) => {
                       e.preventDefault();
                       void handleComputeRoute();
                     }}
                   >
-                    <div className="search-field-wrap" style={{ position: 'relative' }}>
-                      <Search size={16} className="search-icon" aria-hidden="true" />
-                      <input
-                        type="search"
-                        placeholder="Destination (ex. Nantes, Paris)…"
-                        aria-label="Destination du trajet"
-                        value={destQuery}
-                        onChange={(e) => setDestQuery(e.target.value)}
-                      />
+                    <div className="route-origin-input-row">
+                      <div className="search-field-wrap" style={{ position: 'relative' }}>
+                        <Search size={16} className="search-icon" aria-hidden="true" />
+                        <input
+                          type="search"
+                          placeholder="Ma position — ou lieu de départ…"
+                          aria-label="Lieu de départ du trajet"
+                          value={originQuery}
+                          onChange={(e) => {
+                            originSelectedQueryRef.current = '';
+                            setRouteOrigin(null);
+                            setOriginQuery(e.target.value);
+                          }}
+                        />
+                        {(originQuery || routeOrigin) && (
+                          <button
+                            type="button"
+                            className="search-clear-btn"
+                            onClick={() => {
+                              originSeqRef.current += 1;
+                              originSelectedQueryRef.current = '';
+                              setRouteOrigin(null);
+                              setOriginQuery('');
+                              setOriginSuggestions([]);
+                            }}
+                            aria-label="Revenir au départ par défaut"
+                          >
+                            <X size={15} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <select
-                      aria-label="Corridor max autour du trajet"
-                      className="compact-select"
-                      value={corridorKm}
-                      onChange={(e) => setCorridorKm(Number(e.target.value))}
-                    >
-                      <option value={3}>± 3 km</option>
-                      <option value={5}>± 5 km</option>
-                      <option value={10}>± 10 km</option>
-                    </select>
+                    {(originSuggestions.length > 0 || isSearchingOrigin) && (
+                      <div
+                        className="autocomplete-dropdown"
+                        style={{ position: 'static', marginTop: '0.15rem' }}
+                        role="listbox"
+                        aria-label="Suggestions de départ"
+                      >
+                        {isSearchingOrigin && originSuggestions.length === 0 ? (
+                          <div className="autocomplete-loading">Recherche lieu de départ…</div>
+                        ) : (
+                          originSuggestions.map((place) => (
+                            <button
+                              key={`orig_${place.label}_${place.lat}_${place.lon}`}
+                              type="button"
+                              role="option"
+                              className="autocomplete-item"
+                              onClick={() => {
+                                const label = place.city || place.label;
+                                originSeqRef.current += 1;
+                                originSelectedQueryRef.current = label;
+                                setOriginQuery(label);
+                                setOriginSuggestions([]);
+                                setRouteOrigin({
+                                  lat: place.lat,
+                                  lon: place.lon,
+                                  label,
+                                  source: 'search',
+                                });
+                              }}
+                            >
+                              <strong>{place.label}</strong>
+                              {place.context && <span>{place.context}</span>}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
 
-                    <button
-                      type="submit"
-                      className="primary-btn-sm"
-                      disabled={isLoadingRoute}
-                    >
-                      {isLoadingRoute ? 'Calcul…' : 'Tracer'}
-                    </button>
+                    <div className="route-dest-row">
+                      <div className="search-field-wrap" style={{ position: 'relative' }}>
+                        <Search size={16} className="search-icon" aria-hidden="true" />
+                        <input
+                          type="search"
+                          placeholder="Destination (ex. Nantes, Paris)…"
+                          aria-label="Destination du trajet"
+                          value={destQuery}
+                          onChange={(e) => {
+                            destSelectedQueryRef.current = '';
+                            setRouteDest(null);
+                            setDestQuery(e.target.value);
+                          }}
+                        />
+                        {destQuery && (
+                          <button
+                            type="button"
+                            className="search-clear-btn"
+                            onClick={() => {
+                              destSeqRef.current += 1;
+                              destSelectedQueryRef.current = '';
+                              setRouteDest(null);
+                              setDestQuery('');
+                              setDestSuggestions([]);
+                            }}
+                            aria-label="Effacer la destination"
+                          >
+                            <X size={15} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+
+                      <select
+                        aria-label="Corridor max autour du trajet"
+                        className="compact-select"
+                        value={corridorKm}
+                        onChange={(e) => setCorridorKm(Number(e.target.value))}
+                      >
+                        <option value={3}>± 3 km</option>
+                        <option value={5}>± 5 km</option>
+                        <option value={10}>± 10 km</option>
+                      </select>
+
+                      <button
+                        type="submit"
+                        className="primary-btn-sm"
+                        disabled={isLoadingRoute}
+                      >
+                        {isLoadingRoute ? 'Calcul…' : 'Tracer'}
+                      </button>
+                    </div>
                   </form>
 
                   {(destSuggestions.length > 0 || isSearchingDest) && (
@@ -1557,12 +1836,13 @@ export const App: React.FC = () => {
                             role="option"
                             className="autocomplete-item"
                             onClick={() => {
-                              void handleComputeRoute({
+                              const destPlace: GeoLocation = {
                                 lat: place.lat,
                                 lon: place.lon,
                                 label: place.city || place.label,
                                 source: 'search',
-                              });
+                              };
+                              void handleComputeRoute(destPlace);
                             }}
                           >
                             <strong>{place.label}</strong>

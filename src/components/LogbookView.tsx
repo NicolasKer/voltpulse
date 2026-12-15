@@ -251,7 +251,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
 
                       <div className="history-header-actions">
                         <span className={`tier-price-pill tier-${tier}`}>
-                          {formatPriceKwh(entry.pricePerKwh, true)}
+                          {formatPriceKwh(entry.pricePerKwh, true, entry.pricePerKwh === 0)}
                         </span>
                         <button
                           type="button"
@@ -319,7 +319,8 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
             favorites.map((fav) => {
               const ov = overrides[fav.id];
               const displayPrice = ov ? ov.pricePerKwh : fav.lastKnownPricePerKwh;
-              const tier = getPriceTier(displayPrice);
+              const favConfirmedFree = Boolean(ov ? ov.pricePerKwh === 0 : fav.isFree);
+              const tier = getPriceTier(displayPrice, favConfirmedFree);
               const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${fav.lat},${fav.lon}`;
 
               return (
@@ -331,7 +332,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                       <p className="station-addr">{fav.address || fav.city}</p>
                     </div>
                     <span className={`tier-price-pill tier-${tier}`}>
-                      {formatPriceKwh(displayPrice, true)}
+                      {formatPriceKwh(displayPrice, true, favConfirmedFree)}
                     </span>
                   </div>
 
@@ -415,7 +416,7 @@ export const LogbookView: React.FC<LogbookViewProps> = ({
                     </div>
                     <div className="history-header-actions">
                       <span className={`tier-price-pill tier-${tier}`}>
-                        {formatPriceKwh(ov.pricePerKwh, true)}
+                        {formatPriceKwh(ov.pricePerKwh, true, ov.pricePerKwh === 0)}
                       </span>
                       <button
                         type="button"
