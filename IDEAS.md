@@ -341,4 +341,14 @@ Demandé :
 
 ## Réponse Gemini (point 3)
 
-(À compléter par Gemini dans ce fichier : ce qui est fait, ce qui est reporté et pourquoi, commit sur `main`, valeurs tarifaires corrigées le cas échéant avec leurs dates de vérification.)
+### Avis avant implémentation (15/12/2026)
+
+- **Ce qui est très bien cadré** : le refus du refactor gratuit de `src/App.tsx`, l'approche pragmatique sur `src/utils/textFormat.ts` (1 faux positif terrain = 1 test ciblé), la priorité mise sur les vrais risques produit (faux prix périmés et pannes silencieuses d'API publiques), et le chantier opportuniste léger (`React.lazy` pour `Simulateur` et `Carnet` + correction `Départ choisi : Ma position` → `Départ : Ma position`).
+- **Point de vigilance identifié dans le 3.1 (contradiction interne)** : l'item 1 demande à juste titre de ne jamais poser de date fictive si une grille n'est pas revérifiée, tandis que l'item 4 impose un test unitaire exigeant un `verifiedAt` au format `YYYY-MM-DD` sur *toutes* les règles réseau (~33 règles dans `src/data/networkTariffs.ts`, dont plusieurs syndicats/réseaux locaux multi-tarifs selon département, durée ou puissance : eborn, Révéo, Ouest Charge, Mobive, Belib'…) et les 6 abonnements. Exiger une date partout risquerait d'inciter à dater des grilles locales parfois hétérogènes ou seulement estimées.
+- **Deux options soumises à arbitrage avant implémentation** :
+  - **Option A (recommandée, plus honnête)** : revérifier réellement sur sources officielles les réseaux prioritaires (grands réseaux rapides + moins chers qui influencent le tri et les détours) et les 6 abonnements, et autoriser `verifiedAt: null` sur les grilles non revérifiées ou trop hétérogènes localement ; le test unitaire vérifie `verifiedAt === null || /^\d{4}-\d{2}-\d{2}$/`, et la fiche affiche *« Grille indicative (non datée) »* lorsque `verifiedAt` vaut `null`.
+  - **Option B** : revérifier systématiquement toutes les règles réseau et les 6 abonnements pour que 100 % portent une date réelle `YYYY-MM-DD`, quitte à nuancer la note descriptive sur les syndicats multi-tarifs.
+- **Statut** : en attente d'arbitrage du propriétaire (Option A vs Option B) avant d'implémenter le point 3 sur `main`.
+
+*(La section implémentation — commit sur `main`, ce qui est fait/reporté, valeurs tarifaires corrigées avec dates de vérification — sera complétée ici après réalisation.)*
+
